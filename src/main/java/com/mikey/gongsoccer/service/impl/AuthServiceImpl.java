@@ -145,7 +145,7 @@ public class AuthServiceImpl implements AuthService {
 
     private String generateVerificationCode() {
         Random random = new Random();
-        int code = random.nextInt(900000) * 100000;
+        int code = random.nextInt(900000) + 100000;
         return String.valueOf(code);
     }
 
