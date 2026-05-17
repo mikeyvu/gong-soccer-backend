@@ -43,7 +43,7 @@ public class AuthServiceImpl implements AuthService {
             throw new RuntimeException("Email already registered");
         }
         //Get player role and team they belong to
-        RoleEntity playerRole = roleRepository.findRoleEntitiesByName("PLAYER")
+        RoleEntity playerRole = roleRepository.findRoleEntitiesByName("ROLE_PLAYER")
                 .orElseThrow(() -> new RuntimeException("PLAYER role not found"));
         TeamEntity team1 = teamRepository.findTeamEntitiesById(1L)
                 .orElseThrow(() -> new RuntimeException("Team 1 not found"));
