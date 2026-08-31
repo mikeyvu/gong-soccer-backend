@@ -1,6 +1,6 @@
 package com.mikey.gongsoccer.config;
 
-import com.mikey.gongsoccer.auth.service.JwtService;
+import com.mikey.gongsoccer.modules.auth.service.JwtService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

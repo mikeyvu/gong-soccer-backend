@@ -1,6 +1,6 @@
 package com.mikey.gongsoccer.config;
 
-import com.mikey.gongsoccer.user.repository.UserRepository;
+import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import lombok.AllArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
