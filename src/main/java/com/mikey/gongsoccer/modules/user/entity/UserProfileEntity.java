@@ -2,6 +2,10 @@ package com.mikey.gongsoccer.modules.user.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
+
+import java.time.LocalDate;
 
 @Data
 @Entity
@@ -10,6 +14,8 @@ public class UserProfileEntity {
     @Id
     private Long userId;
 
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
     @OneToOne(cascade = CascadeType.ALL)
     @MapsId
     @JoinColumn(name = "user_id")
@@ -18,7 +24,7 @@ public class UserProfileEntity {
     @Column(nullable = false)
     private String fullName;
 
+    private String phone;
+    private LocalDate dateOfBirth;
     private String avatar;
-    private Integer age;
-    private String phoneNumber;
 }
