@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 public class UserService {
     private final UserRepository userRepository;
 
+    // TODO: balance is only incremented when a top-up request is APPROVED (captain approval flow, not built yet)
     public BalanceResponse getBalance(Long userId) {
         UserEntity user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
