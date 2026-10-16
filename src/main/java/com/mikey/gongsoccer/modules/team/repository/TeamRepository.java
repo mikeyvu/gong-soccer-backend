@@ -2,9 +2,18 @@ package com.mikey.gongsoccer.modules.team.repository;
 
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
     Optional<TeamEntity> findTeamEntitiesById(Long id);
+
+    // Atomic increment so concurrent approvals can't overwrite each other
+    @Modifying
+    @Query("update TeamEntity t set t.fundBalance = coalesce(t.fundBalance, 0) + :amount where t.id = :teamId")
+    int addToFundBalance(@Param("teamId") Long teamId, @Param("amount") BigDecimal amount);
 }

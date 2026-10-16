@@ -1,11 +1,30 @@
 package com.mikey.gongsoccer.modules.team.repository;
 
+import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
 import com.mikey.gongsoccer.modules.team.entity.TeamMembershipEntity;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEntity, Long> {
     List<TeamMembershipEntity> findByUserEntity(UserEntity userEntity);
+
+    Optional<TeamMembershipEntity> findFirstByUserEntity_IdAndRoleEntity_Name(Long userId, String roleName);
+
+    // Projection in one query: loading member entities would also load each user's eager memberships (N+1)
+    @Query("""
+            select new com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse(
+                u.id, u.email, p.fullName, p.avatar, u.balance)
+            from TeamMembershipEntity tm
+            join tm.userEntity u
+            left join UserProfileEntity p on p.userId = u.id
+            where tm.teamEntity.id = :teamId and tm.roleEntity.name in :roleNames
+            """)
+    List<TeamPlayerResponse> findTeamPlayers(@Param("teamId") Long teamId,
+                                             @Param("roleNames") Collection<String> roleNames);
 }

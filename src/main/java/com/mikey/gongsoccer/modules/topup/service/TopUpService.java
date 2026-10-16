@@ -1,16 +1,26 @@
 package com.mikey.gongsoccer.modules.topup.service;
 
+import com.mikey.gongsoccer.common.dto.PageResponse;
+import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
+import com.mikey.gongsoccer.modules.team.repository.TeamRepository;
+import com.mikey.gongsoccer.modules.team.service.TeamService;
+import com.mikey.gongsoccer.modules.topup.dto.response.CaptainTopUpResponse;
 import com.mikey.gongsoccer.modules.topup.dto.response.TopUpResponse;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpRequestEntity;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpStatus;
 import com.mikey.gongsoccer.modules.topup.repository.TopUpRequestRepository;
 import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -18,9 +28,12 @@ import java.util.List;
 public class TopUpService {
     // Matches the amount column: precision 12, scale 2
     private static final int MAX_INTEGER_DIGITS = 10;
+    private static final int MAX_PAGE_SIZE = 50;
 
     private final TopUpRequestRepository topUpRequestRepository;
     private final UserRepository userRepository;
+    private final TeamRepository teamRepository;
+    private final TeamService teamService;
 
     public TopUpResponse create(Long userId, BigDecimal amount) {
         validateAmount(amount);
@@ -31,8 +44,6 @@ public class TopUpService {
         request.setStatus(TopUpStatus.PENDING);
         topUpRequestRepository.save(request);
 
-        // TODO: notify the team captain to approve/reject this request (captain approval flow).
-        //  On APPROVED, add the amount to UserEntity.balance.
         return TopUpResponse.from(request);
     }
 
@@ -40,6 +51,54 @@ public class TopUpService {
         return topUpRequestRepository.findByUserEntity_IdOrderByCreatedAtDescIdDesc(userId).stream()
                 .map(TopUpResponse::from)
                 .toList();
+    }
+
+    // Captain side: all players' requests, since there is only one team for now.
+    // Oldest first so the captain reviews requests in the order they came in.
+    public PageResponse<CaptainTopUpResponse> listByStatus(TopUpStatus status, int page, int size) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be 0 or greater");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").ascending().and(Sort.by("id").ascending()));
+        return PageResponse.from(topUpRequestRepository.findByStatus(status, pageable).map(CaptainTopUpResponse::from));
+    }
+
+    @Transactional
+    public CaptainTopUpResponse approve(Long requestId, Long captainId) {
+        TopUpRequestEntity request = loadPendingForUpdate(requestId);
+        // Looked up before any writes so a captain without a team fails cleanly
+        TeamEntity team = teamService.getCaptainTeam(captainId);
+
+        userRepository.addToBalance(request.getUserEntity().getId(), request.getAmount());
+        teamRepository.addToFundBalance(team.getId(), request.getAmount());
+
+        markReviewed(request, TopUpStatus.APPROVED, captainId);
+        return CaptainTopUpResponse.from(request);
+    }
+
+    @Transactional
+    public CaptainTopUpResponse reject(Long requestId, Long captainId) {
+        TopUpRequestEntity request = loadPendingForUpdate(requestId);
+        markReviewed(request, TopUpStatus.REJECTED, captainId);
+        return CaptainTopUpResponse.from(request);
+    }
+
+    private TopUpRequestEntity loadPendingForUpdate(Long requestId) {
+        TopUpRequestEntity request = topUpRequestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Top-up request not found"));
+        if (request.getStatus() != TopUpStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Top-up request has already been reviewed");
+        }
+        return request;
+    }
+
+    private void markReviewed(TopUpRequestEntity request, TopUpStatus status, Long captainId) {
+        request.setStatus(status);
+        request.setReviewedBy(userRepository.getReferenceById(captainId));
+        request.setReviewedAt(Instant.now());
     }
 
     private void validateAmount(BigDecimal amount) {

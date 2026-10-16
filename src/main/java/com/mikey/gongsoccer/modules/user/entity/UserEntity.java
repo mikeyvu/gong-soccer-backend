@@ -38,7 +38,8 @@ public class UserEntity implements UserDetails {
     @Column(columnDefinition = "TEXT", nullable = false)
     private String passwordHash;
 
-    @Column(precision = 10, scale = 2)
+    // Same size as top_up_requests.amount so an approved top-up always fits
+    @Column(precision = 12, scale = 2)
     private BigDecimal balance;
 
     private boolean enabled;

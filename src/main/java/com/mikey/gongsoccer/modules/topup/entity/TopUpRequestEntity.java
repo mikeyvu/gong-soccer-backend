@@ -33,6 +33,15 @@ public class TopUpRequestEntity {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    // Set when a captain approves or rejects the request
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewed_by")
+    private UserEntity reviewedBy;
+
+    private Instant reviewedAt;
+
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();
