@@ -20,7 +20,8 @@ public class TeamEntity {
 
     private String name;
 
-    @Column(precision = 10, scale = 2)
+    // Same size as top_up_requests.amount so an approved top-up always fits
+    @Column(precision = 12, scale = 2)
     private BigDecimal fundBalance;
 
     @Column(nullable = false, updatable = false)

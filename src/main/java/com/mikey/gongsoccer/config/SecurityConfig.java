@@ -40,6 +40,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/player/**").hasRole("PLAYER")
+                        .requestMatchers("/api/captain/**").hasRole("CAPTAIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(e -> e

@@ -1,0 +1,53 @@
+package com.mikey.gongsoccer.modules.team.service;
+
+import com.mikey.gongsoccer.modules.team.dto.response.TeamFundBalanceResponse;
+import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
+import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
+import com.mikey.gongsoccer.modules.team.repository.TeamMembershipRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class TeamService {
+    private static final String CAPTAIN_ROLE = "ROLE_CAPTAIN";
+    private static final String PLAYER_ROLE = "ROLE_PLAYER";
+
+    private final TeamMembershipRepository teamMembershipRepository;
+
+    // Only one team for now: the team is the one the user is captain of
+    public TeamEntity getCaptainTeam(Long userId) {
+        return teamMembershipRepository.findFirstByUserEntity_IdAndRoleEntity_Name(userId, CAPTAIN_ROLE)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found"))
+                .getTeamEntity();
+    }
+
+    public TeamFundBalanceResponse getFundBalance(Long userId) {
+        TeamEntity team = getCaptainTeam(userId);
+        BigDecimal fundBalance = team.getFundBalance() != null ? team.getFundBalance() : BigDecimal.ZERO;
+        return new TeamFundBalanceResponse(team.getId(), fundBalance);
+    }
+
+    // Players and the captain; other roles (e.g. spectators) are left out
+    public List<TeamPlayerResponse> getTeamPlayers(Long userId) {
+        TeamEntity team = getCaptainTeam(userId);
+        List<TeamPlayerResponse> players = teamMembershipRepository
+                .findTeamPlayers(team.getId(), List.of(PLAYER_ROLE, CAPTAIN_ROLE));
+        players.forEach(player -> {
+            if (player.getBalance() == null) {
+                player.setBalance(BigDecimal.ZERO);
+            }
+        });
+        return players.stream()
+                .sorted(Comparator.comparing(
+                        (TeamPlayerResponse player) -> player.getFullName() != null ? player.getFullName() : player.getEmail(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+}

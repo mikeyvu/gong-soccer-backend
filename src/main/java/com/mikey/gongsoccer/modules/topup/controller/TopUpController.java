@@ -27,7 +27,6 @@ public class TopUpController {
     public ResponseEntity<TopUpResponse> create(
             @RequestBody CreateTopUpRequest request,
             @AuthenticationPrincipal UserEntity principal) {
-        // TODO: send the request to the captain side for approval once the approval flow exists
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(topUpService.create(principal.getId(), request.amount()));
     }
