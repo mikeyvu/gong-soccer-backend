@@ -4,12 +4,7 @@ import com.mikey.gongsoccer.modules.auth.dto.request.LoginUserDto;
 import com.mikey.gongsoccer.modules.auth.dto.request.SignupUserDto;
 import com.mikey.gongsoccer.modules.auth.dto.request.VerifyUserDto;
 import com.mikey.gongsoccer.modules.auth.dto.response.SignupResponse;
-import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
-import com.mikey.gongsoccer.modules.team.entity.TeamMembershipEntity;
-import com.mikey.gongsoccer.modules.team.repository.TeamRepository;
-import com.mikey.gongsoccer.modules.user.entity.RoleEntity;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
-import com.mikey.gongsoccer.modules.user.repository.RoleRepository;
 import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
@@ -22,14 +17,11 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Random;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
-    private final TeamRepository teamRepository;
 
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
@@ -40,11 +32,6 @@ public class AuthServiceImpl implements AuthService {
         if (userRepository.findUserEntitiesByEmail(request.getEmail()).isPresent()) {
             throw new RuntimeException("Email already registered");
         }
-        RoleEntity playerRole = roleRepository.findRoleEntitiesByName("ROLE_PLAYER")
-                .orElseThrow(() -> new RuntimeException("PLAYER role not found"));
-        TeamEntity team1 = teamRepository.findTeamEntitiesById(1L)
-                .orElseThrow(() -> new RuntimeException("Team 1 not found"));
-
         UserEntity user = new UserEntity();
         user.setEmail(request.getEmail());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
@@ -52,12 +39,7 @@ public class AuthServiceImpl implements AuthService {
         user.setEnabled(false);
         user.setVerificationCode(generateVerificationCode());
         user.setVerificationCodeExpiredAt(LocalDateTime.now().plusMinutes(10));
-
-        TeamMembershipEntity membership = new TeamMembershipEntity();
-        membership.setUserEntity(user);
-        membership.setTeamEntity(team1);
-        membership.setRoleEntity(playerRole);
-        user.setMemberships(Set.of(membership));
+        // No team yet: login returns memberships: [] until the user creates or joins one
 
         sendVerificationEmail(user);
         userRepository.save(user);

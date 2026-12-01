@@ -37,6 +37,10 @@ public class TopUpService {
 
     public TopUpResponse create(Long userId, BigDecimal amount) {
         validateAmount(amount);
+        // A captain approving it would credit their own team's fund, so a team is required
+        if (!teamService.hasTeam(userId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Join a team first");
+        }
 
         TopUpRequestEntity request = new TopUpRequestEntity();
         request.setUserEntity(userRepository.getReferenceById(userId));

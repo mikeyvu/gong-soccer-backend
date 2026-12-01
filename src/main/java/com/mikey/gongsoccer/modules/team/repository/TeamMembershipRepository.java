@@ -16,6 +16,10 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEn
 
     Optional<TeamMembershipEntity> findFirstByUserEntity_IdAndRoleEntity_Name(Long userId, String roleName);
 
+    Optional<TeamMembershipEntity> findFirstByUserEntity_Id(Long userId);
+
+    boolean existsByUserEntity_Id(Long userId);
+
     // Projection in one query: loading member entities would also load each user's eager memberships (N+1)
     @Query("""
             select new com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse(

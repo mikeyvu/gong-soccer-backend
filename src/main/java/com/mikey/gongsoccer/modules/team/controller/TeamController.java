@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.team.controller;
 
+import com.mikey.gongsoccer.modules.team.dto.response.CaptainTeamResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamFundBalanceResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
 import com.mikey.gongsoccer.modules.team.service.TeamService;
@@ -19,6 +20,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TeamController {
     private final TeamService teamService;
+
+    @GetMapping
+    public ResponseEntity<CaptainTeamResponse> team(@AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(teamService.getTeamInfo(principal.getId()));
+    }
 
     @GetMapping("/fund-balance")
     public ResponseEntity<TeamFundBalanceResponse> fundBalance(@AuthenticationPrincipal UserEntity principal) {
