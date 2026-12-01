@@ -7,10 +7,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
     Optional<TeamEntity> findTeamEntitiesById(Long id);
+
+    Optional<TeamEntity> findByJoinCode(String joinCode);
+
+    boolean existsByJoinCode(String joinCode);
+
+    List<TeamEntity> findByJoinCodeIsNull();
 
     // Atomic increment so concurrent approvals can't overwrite each other
     @Modifying
