@@ -12,6 +12,11 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
     Optional<UserEntity> findUserEntitiesByEmail(String email);
 
+    // Row lock on the user (native, so the eager memberships aren't joined into the FOR UPDATE).
+    // Serializes one user's team create/join requests so a double submit can't make two memberships.
+    @Query(value = "select id from users where id = :userId for update", nativeQuery = true)
+    Long lockById(@Param("userId") Long userId);
+
     // Atomic increment so concurrent approvals can't overwrite each other
     @Modifying
     @Query("update UserEntity u set u.balance = coalesce(u.balance, 0) + :amount where u.id = :userId")

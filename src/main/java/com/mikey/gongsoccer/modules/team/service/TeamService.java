@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.team.service;
 
+import com.mikey.gongsoccer.modules.team.dto.response.CaptainTeamResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamFundBalanceResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
@@ -26,6 +27,16 @@ public class TeamService {
         return teamMembershipRepository.findFirstByUserEntity_IdAndRoleEntity_Name(userId, CAPTAIN_ROLE)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found"))
                 .getTeamEntity();
+    }
+
+    // Only captains reach this (/api/captain/**), so the join code is safe to return
+    public CaptainTeamResponse getTeamInfo(Long userId) {
+        TeamEntity team = getCaptainTeam(userId);
+        return new CaptainTeamResponse(team.getId(), team.getName(), team.getLocation(), team.getJoinCode());
+    }
+
+    public boolean hasTeam(Long userId) {
+        return teamMembershipRepository.existsByUserEntity_Id(userId);
     }
 
     public TeamFundBalanceResponse getFundBalance(Long userId) {
