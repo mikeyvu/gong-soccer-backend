@@ -57,6 +57,16 @@ public interface GameRegistrationRepository extends JpaRepository<GameRegistrati
             """)
     List<RegistrationRow> findRows(@Param("gameId") Long gameId);
 
+    // [count, sum of fees] over the caller's played games: still registered, game not cancelled, start passed
+    @Query("""
+            select count(r), coalesce(sum(r.feeCharged), 0) from GameRegistrationEntity r join r.game g
+            where r.user.id = :userId
+              and r.status = com.mikey.gongsoccer.modules.game.entity.RegistrationStatus.REGISTERED
+              and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED
+              and g.startsAt <= :now
+            """)
+    Object[] findPlayedTotals(@Param("userId") Long userId, @Param("now") Instant now);
+
     // The caller's games that are over: played (startsAt passed) or cancelled, that they had a spot in
     @EntityGraph(attributePaths = "game")
     @Query(value = """

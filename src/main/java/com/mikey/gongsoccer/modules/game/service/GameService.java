@@ -5,6 +5,7 @@ import com.mikey.gongsoccer.common.exception.ConflictException;
 import com.mikey.gongsoccer.modules.game.dto.request.GameRequest;
 import com.mikey.gongsoccer.modules.game.dto.response.GameDetailResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.GameHistoryItem;
+import com.mikey.gongsoccer.modules.game.dto.response.GameHistoryResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.GameResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.RegisterResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.WithdrawResponse;
@@ -111,17 +112,19 @@ public class GameService {
         return toDetail(game, userId, isCaptain(membership), Instant.now());
     }
 
-    // The caller's own games that are over (played or cancelled), newest first
+    // The caller's own games that are over (played or cancelled), newest first,
+    // with totals over the whole history for the "Games played" and "Spent on games" tiles
     @Transactional(readOnly = true)
-    public PageResponse<GameHistoryItem> history(Long userId, int page, int size) {
+    public GameHistoryResponse history(Long userId, int page, int size) {
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be 0 or greater");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
         }
-        return PageResponse.from(registrationRepository
-                .findHistory(userId, Instant.now(), PageRequest.of(page, size))
+        Instant now = Instant.now();
+        PageResponse<GameHistoryItem> items = PageResponse.from(registrationRepository
+                .findHistory(userId, now, PageRequest.of(page, size))
                 .map(registration -> {
                     GameEntity game = registration.getGame();
                     String outcome = registration.getStatus() == RegistrationStatus.WITHDRAWN ? "WITHDREW"
@@ -130,6 +133,14 @@ public class GameService {
                     return new GameHistoryItem(game.getId(), GameTime.inTeamZone(game.getStartsAt()),
                             game.getLocation(), game.getFee(), outcome, registration.getFeeCharged());
                 }));
+        Object[] totals = unwrap(registrationRepository.findPlayedTotals(userId, now));
+        return GameHistoryResponse.of(items, ((Number) totals[0]).longValue(),
+                ((BigDecimal) totals[1]).setScale(2));
+    }
+
+    // Spring Data may wrap a single multi-column row in an outer array
+    private static Object[] unwrap(Object[] row) {
+        return row.length == 1 && row[0] instanceof Object[] inner ? inner : row;
     }
 
     // ---- Captain writes ----

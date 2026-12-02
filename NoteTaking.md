@@ -23,7 +23,7 @@
   - Reads (any member): `GET /api/games?status=UPCOMING|CANCELLED` (future games, soonest first) and `GET /api/games/{id}` (404 outside the caller's team). No team → `403`.
   - Captain: `POST /api/captain/games`, `PUT /api/captain/games/{id}`, `POST /api/captain/games/{id}/cancel`.
   - Player actions (captains too): `POST /api/games/{id}/register` and `/withdraw`, returning the caller's new `balance`.
-  - History: `GET /api/user/games/history?page&size` (paged, default 20, max 50): played or cancelled games the caller had a spot in.
+  - History: `GET /api/user/games/history?page&size` (paged, default 20, max 50): played or cancelled games the caller had a spot in. Also returns `playedCount` and `totalCharged` over the whole history, not just the page.
   - Money: the team fund is cash the club holds. A fee only moves money off the player's balance (refunds put it back); the fund doesn't change. Registering needs balance >= fee; promotion from the wait list may go below zero.
   - Rules: the fee is locked once anyone is registered (`409 FEE_LOCKED` only if it actually changes). Lowering `maxPlayers` refunds the last registered and puts them at the top of the wait list; raising it promotes. Cancelling refunds everyone and clears the wait list. Leaving the wait list without ever having a spot deletes the row.
   - `PLAYED` is computed: a scheduled game whose `startsAt` has passed (no job).
