@@ -21,4 +21,16 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     @Modifying
     @Query("update UserEntity u set u.balance = coalesce(u.balance, 0) + :amount where u.id = :userId")
     int addToBalance(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
+
+    // Takes the amount only if the balance covers it; returns 0 (nothing changed) otherwise
+    @Modifying
+    @Query("""
+            update UserEntity u set u.balance = coalesce(u.balance, 0) - :amount
+            where u.id = :userId and coalesce(u.balance, 0) >= :amount
+            """)
+    int subtractIfCovered(@Param("userId") Long userId, @Param("amount") BigDecimal amount);
+
+    // Reads the stored value, including changes made by the bulk updates above
+    @Query("select coalesce(u.balance, 0) from UserEntity u where u.id = :userId")
+    BigDecimal findBalance(@Param("userId") Long userId);
 }

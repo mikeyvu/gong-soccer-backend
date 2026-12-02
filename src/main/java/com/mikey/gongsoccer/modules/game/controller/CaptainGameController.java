@@ -1,0 +1,46 @@
+package com.mikey.gongsoccer.modules.game.controller;
+
+import com.mikey.gongsoccer.modules.game.dto.request.GameRequest;
+import com.mikey.gongsoccer.modules.game.dto.response.GameDetailResponse;
+import com.mikey.gongsoccer.modules.game.service.GameService;
+import com.mikey.gongsoccer.modules.user.entity.UserEntity;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// Captain-only (SecurityConfig: /api/captain/** requires ROLE_CAPTAIN; GameService also checks the team)
+@RestController
+@RequestMapping("/api/captain/games")
+@RequiredArgsConstructor
+public class CaptainGameController {
+    private final GameService gameService;
+
+    @PostMapping
+    public ResponseEntity<GameDetailResponse> create(
+            @RequestBody(required = false) GameRequest request,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(gameService.create(principal.getId(), request));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<GameDetailResponse> update(
+            @PathVariable Long id,
+            @RequestBody(required = false) GameRequest request,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.update(principal.getId(), id, request));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<GameDetailResponse> cancel(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.cancel(principal.getId(), id));
+    }
+}

@@ -1,14 +1,10 @@
 package com.mikey.gongsoccer.modules.team.service;
 
-import lombok.Getter;
+import com.mikey.gongsoccer.common.exception.ConflictException;
 
-// Turned into 409 { "reason": ... } by TeamSetupController
-@Getter
-public class TeamConflictException extends RuntimeException {
-    private final String reason;
-
+// 409 { "reason": ... } via ApiExceptionHandler
+public class TeamConflictException extends ConflictException {
     public TeamConflictException(String reason) {
         super(reason);
-        this.reason = reason;
     }
 }
