@@ -1,0 +1,56 @@
+package com.mikey.gongsoccer.modules.game.controller;
+
+import com.mikey.gongsoccer.modules.game.dto.response.GameDetailResponse;
+import com.mikey.gongsoccer.modules.game.dto.response.GameResponse;
+import com.mikey.gongsoccer.modules.game.dto.response.RegisterResponse;
+import com.mikey.gongsoccer.modules.game.dto.response.WithdrawResponse;
+import com.mikey.gongsoccer.modules.game.service.GameService;
+import com.mikey.gongsoccer.modules.user.entity.UserEntity;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+// Any member of the caller's team, captains included. The team comes from the token's user.
+@RestController
+@RequestMapping("/api/games")
+@RequiredArgsConstructor
+public class GameController {
+    private final GameService gameService;
+
+    // UPCOMING: scheduled and in the future, soonest first. CANCELLED: cancelled games still in the future.
+    @GetMapping
+    public ResponseEntity<List<GameResponse>> list(
+            @RequestParam(defaultValue = "UPCOMING") GameService.ListFilter status,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.list(principal.getId(), status));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<GameDetailResponse> detail(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.detail(principal.getId(), id));
+    }
+
+    @PostMapping("/{id}/register")
+    public ResponseEntity<RegisterResponse> register(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.register(principal.getId(), id));
+    }
+
+    @PostMapping("/{id}/withdraw")
+    public ResponseEntity<WithdrawResponse> withdraw(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.withdraw(principal.getId(), id));
+    }
+}
