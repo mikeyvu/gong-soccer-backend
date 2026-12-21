@@ -20,10 +20,11 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEn
 
     boolean existsByUserEntity_Id(Long userId);
 
-    // Projection in one query: loading member entities would also load each user's eager memberships (N+1)
+    // Projection in one query: loading member entities would also load each user's eager memberships (N+1).
+    // role comes back as stored, with its ROLE_ prefix
     @Query("""
             select new com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse(
-                u.id, u.email, p.fullName, p.avatar, u.balance)
+                u.id, u.email, p.fullName, p.avatar, u.balance, tm.roleEntity.name)
             from TeamMembershipEntity tm
             join tm.userEntity u
             left join UserProfileEntity p on p.userId = u.id

@@ -9,6 +9,7 @@ import com.mikey.gongsoccer.modules.topup.dto.response.TopUpResponse;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpRequestEntity;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpStatus;
 import com.mikey.gongsoccer.modules.topup.repository.TopUpRequestRepository;
+import com.mikey.gongsoccer.modules.user.repository.UserProfileRepository;
 import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +33,7 @@ public class TopUpService {
 
     private final TopUpRequestRepository topUpRequestRepository;
     private final UserRepository userRepository;
+    private final UserProfileRepository userProfileRepository;
     private final TeamRepository teamRepository;
     private final TeamService teamService;
 
@@ -67,7 +69,7 @@ public class TopUpService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").ascending().and(Sort.by("id").ascending()));
-        return PageResponse.from(topUpRequestRepository.findByStatus(status, pageable).map(CaptainTopUpResponse::from));
+        return PageResponse.from(topUpRequestRepository.findCaptainTopUps(status, pageable));
     }
 
     @Transactional
@@ -80,14 +82,19 @@ public class TopUpService {
         teamRepository.addToFundBalance(team.getId(), request.getAmount());
 
         markReviewed(request, TopUpStatus.APPROVED, captainId);
-        return CaptainTopUpResponse.from(request);
+        return toCaptainResponse(request);
     }
 
     @Transactional
     public CaptainTopUpResponse reject(Long requestId, Long captainId) {
         TopUpRequestEntity request = loadPendingForUpdate(requestId);
         markReviewed(request, TopUpStatus.REJECTED, captainId);
-        return CaptainTopUpResponse.from(request);
+        return toCaptainResponse(request);
+    }
+
+    private CaptainTopUpResponse toCaptainResponse(TopUpRequestEntity request) {
+        String fullName = userProfileRepository.findFullName(request.getUserEntity().getId()).orElse(null);
+        return CaptainTopUpResponse.from(request, fullName);
     }
 
     private TopUpRequestEntity loadPendingForUpdate(Long requestId) {

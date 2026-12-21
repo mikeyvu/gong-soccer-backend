@@ -10,15 +10,18 @@ public record CaptainTopUpResponse(
         Long id,
         Long userId,
         String userEmail,
+        // Null when the player has not completed their profile
+        String userFullName,
         BigDecimal amount,
         TopUpStatus status,
         Instant createdAt,
         Instant reviewedAt) {
-    public static CaptainTopUpResponse from(TopUpRequestEntity entity) {
+    public static CaptainTopUpResponse from(TopUpRequestEntity entity, String userFullName) {
         return new CaptainTopUpResponse(
                 entity.getId(),
                 entity.getUserEntity().getId(),
                 entity.getUserEntity().getEmail(),
+                userFullName,
                 entity.getAmount(),
                 entity.getStatus(),
                 entity.getCreatedAt(),
