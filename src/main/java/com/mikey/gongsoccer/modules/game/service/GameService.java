@@ -2,6 +2,7 @@ package com.mikey.gongsoccer.modules.game.service;
 
 import com.mikey.gongsoccer.common.dto.PageResponse;
 import com.mikey.gongsoccer.common.exception.ConflictException;
+import com.mikey.gongsoccer.modules.game.dto.request.ConfirmGameRequest;
 import com.mikey.gongsoccer.modules.game.dto.request.GameRequest;
 import com.mikey.gongsoccer.modules.game.dto.response.GameDetailResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.GameHistoryItem;
@@ -9,6 +10,8 @@ import com.mikey.gongsoccer.modules.game.dto.response.GameHistoryResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.GameResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.RegisterResponse;
 import com.mikey.gongsoccer.modules.game.dto.response.WithdrawResponse;
+import com.mikey.gongsoccer.modules.game.entity.Attendance;
+import com.mikey.gongsoccer.modules.game.entity.FeeStatus;
 import com.mikey.gongsoccer.modules.game.entity.GameEntity;
 import com.mikey.gongsoccer.modules.game.entity.GameRegistrationEntity;
 import com.mikey.gongsoccer.modules.game.entity.GameStatus;
@@ -29,22 +32,30 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // Games for the caller's team (one team per user, taken from the token).
 //
 // Money rules (the team fund is cash the club holds, so none of this changes it):
-// - Registering for a free spot takes the fee off the player's balance; the balance must cover it.
-// - Wait-listed players aren't charged. When a spot opens they're promoted and charged, even below zero.
-// - Withdrawing, being moved to the wait list and a cancelled game refund the fee.
+// - Registering or joining the wait list takes the fee off the player's balance; the balance must cover it.
+//   The fee is pending until the captain confirms who played. Moving between the two lists moves no money.
+// - Withdrawing, leaving the wait list and a cancelled game refund the whole fee.
+// - Confirming settles every fee once: full for those who played (including players who just turned up),
+//   half for a no-show, and a full refund for those still waiting.
+// - A game never takes a balance below zero.
 // Every charge and refund is recorded in the transactions table.
 @Service
 @RequiredArgsConstructor
@@ -62,7 +73,7 @@ public class GameService {
     private final UserRepository userRepository;
     private final LedgerService ledgerService;
 
-    public enum ListFilter { UPCOMING, CANCELLED }
+    public enum ListFilter { UPCOMING, CANCELLED, PLAYED }
 
     // ---- Reads (any team member) ----
 
@@ -70,9 +81,16 @@ public class GameService {
     public List<GameResponse> list(Long userId, ListFilter filter) {
         TeamMembershipEntity membership = requireMembership(userId);
         Instant now = Instant.now();
-        GameStatus status = filter == ListFilter.CANCELLED ? GameStatus.CANCELLED : GameStatus.SCHEDULED;
-        List<GameEntity> games = gameRepository.findByTeamEntity_IdAndStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
-                membership.getTeamEntity().getId(), status, now);
+        Long teamId = membership.getTeamEntity().getId();
+        List<GameEntity> games = switch (filter) {
+            case UPCOMING -> gameRepository.findByTeamEntity_IdAndStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
+                    teamId, GameStatus.SCHEDULED, now);
+            case CANCELLED -> gameRepository.findByTeamEntity_IdAndStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
+                    teamId, GameStatus.CANCELLED, now);
+            case PLAYED -> gameRepository
+                    .findTop50ByTeamEntity_IdAndStatusAndStartsAtLessThanEqualOrderByStartsAtDescIdDesc(
+                            teamId, GameStatus.SCHEDULED, now);
+        };
         if (games.isEmpty()) {
             return List.of();
         }
@@ -101,7 +119,9 @@ public class GameService {
                     gameCounts.getOrDefault(RegistrationStatus.REGISTERED, 0L),
                     gameCounts.getOrDefault(RegistrationStatus.WAITLISTED, 0L),
                     my != null ? my.getStatus().name() : "NONE",
-                    myPosition);
+                    myPosition,
+                    FeeStatus.of(my != null ? my.getFeeCharged() : null, game).name(),
+                    GameTime.inTeamZone(game.getConfirmedAt()));
         }).toList();
     }
 
@@ -129,9 +149,11 @@ public class GameService {
                     GameEntity game = registration.getGame();
                     String outcome = registration.getStatus() == RegistrationStatus.WITHDRAWN ? "WITHDREW"
                             : game.getStatus() == GameStatus.CANCELLED ? "CANCELLED"
+                            : registration.getAttendance() == Attendance.NO_SHOW ? "NO_SHOW"
                             : "PLAYED";
                     return new GameHistoryItem(game.getId(), GameTime.inTeamZone(game.getStartsAt()),
-                            game.getLocation(), game.getFee(), outcome, registration.getFeeCharged());
+                            game.getLocation(), game.getFee(), outcome, registration.getFeeCharged(),
+                            FeeStatus.of(registration.getFeeCharged(), game).name());
                 }));
         Object[] totals = unwrap(registrationRepository.findPlayedTotals(userId, now));
         return GameHistoryResponse.of(items, ((Number) totals[0]).longValue(),
@@ -169,8 +191,9 @@ public class GameService {
         ValidGame valid = validate(request, now);
 
         long registered = registrationRepository.countByGame_IdAndStatus(game.getId(), RegistrationStatus.REGISTERED);
+        long waiting = registrationRepository.countByGame_IdAndStatus(game.getId(), RegistrationStatus.WAITLISTED);
         // The edit form sends the unchanged fee, so only an actual change is refused
-        if (registered > 0 && game.getFee().compareTo(valid.fee()) != 0) {
+        if (registered + waiting > 0 && game.getFee().compareTo(valid.fee()) != 0) {
             throw new ConflictException(GameReasons.FEE_LOCKED);
         }
         apply(game, valid);
@@ -183,7 +206,7 @@ public class GameService {
         return toDetail(game, userId, true, now);
     }
 
-    // Refunds every registered player and clears the wait list
+    // Refunds every registered and wait-listed player and clears the wait list
     @Transactional
     public GameDetailResponse cancel(Long userId, Long gameId) {
         TeamMembershipEntity membership = requireCaptain(userId);
@@ -191,15 +214,60 @@ public class GameService {
         Instant now = Instant.now();
         requireOpen(game, now);
 
-        for (GameRegistrationEntity registration : registrationRepository
-                .findByGame_IdAndStatusOrderByRegisteredAtDescIdDesc(game.getId(), RegistrationStatus.REGISTERED)) {
+        // In user id order, the same order confirm locks balances in
+        for (GameRegistrationEntity registration : activeByUserId(game).values()) {
             refund(game, registration, now);
+            if (registration.getStatus() == RegistrationStatus.WAITLISTED) {
+                registrationRepository.delete(registration);
+            }
         }
-        registrationRepository.deleteAll(registrationRepository
-                .findByGame_IdAndStatusOrderByQueueKeyAscIdAsc(game.getId(), RegistrationStatus.WAITLISTED));
 
         game.setStatus(GameStatus.CANCELLED);
         game.setCancelledAt(now);
+        registrationRepository.flush();
+        return toDetail(game, userId, true, now);
+    }
+
+    // The captain says who played, once, after the game has started. Settles every pending fee, all or nothing:
+    // everything is checked before any money moves, and the game row lock keeps two confirms apart.
+    @Transactional
+    public GameDetailResponse confirm(Long userId, Long gameId, ConfirmGameRequest request) {
+        TeamMembershipEntity membership = requireCaptain(userId);
+        GameEntity game = loadGame(gameId, membership, true);
+        Instant now = Instant.now();
+        if (game.getStatus() != GameStatus.SCHEDULED || game.getStartsAt().isAfter(now)) {
+            throw new ConflictException(GameReasons.GAME_NOT_PLAYED);
+        }
+        if (game.getConfirmedAt() != null) {
+            throw new ConflictException(GameReasons.ALREADY_CONFIRMED);
+        }
+        Set<Long> played = validatePlayed(request, membership.getTeamEntity().getId());
+
+        SortedMap<Long, GameRegistrationEntity> registrations = activeByUserId(game);
+        addTurnedUp(game, played, registrations);
+        requireFeesCovered(game, played, registrations);
+
+        for (Map.Entry<Long, GameRegistrationEntity> entry : registrations.entrySet()) {
+            GameRegistrationEntity registration = entry.getValue();
+            if (played.contains(entry.getKey())) {
+                if (!takeMissingFee(game, registration, now)) {
+                    throw new ConflictException(GameReasons.INSUFFICIENT_BALANCE, List.of(entry.getKey()));
+                }
+                if (registration.getStatus() != RegistrationStatus.REGISTERED) {
+                    markRegistered(registration, now);
+                }
+                registration.setAttendance(Attendance.PLAYED);
+                registrationRepository.save(registration);
+            } else if (registration.getStatus() == RegistrationStatus.REGISTERED) {
+                refundHalf(game, registration, now);
+                registration.setAttendance(Attendance.NO_SHOW);
+            } else {
+                refund(game, registration, now);
+                registrationRepository.delete(registration);
+            }
+        }
+
+        game.setConfirmedAt(now);
         registrationRepository.flush();
         return toDetail(game, userId, true, now);
     }
@@ -224,29 +292,27 @@ public class GameService {
             registration.setUser(userRepository.getReferenceById(userId));
         }
 
+        // The wait list takes the fee too, so moving up later needs no charge
+        if (!takeMissingFee(game, registration, now)) {
+            throw new ConflictException(GameReasons.INSUFFICIENT_BALANCE);
+        }
         long registered = registrationRepository.countByGame_IdAndStatus(game.getId(), RegistrationStatus.REGISTERED);
         Integer position = null;
         if (registered < game.getMaxPlayers()) {
-            BigDecimal fee = game.getFee();
-            if (fee.signum() > 0 && userRepository.subtractIfCovered(userId, fee) == 0) {
-                throw new ConflictException(GameReasons.INSUFFICIENT_BALANCE);
-            }
-            ledgerService.recordGameMovement(game, userId, TransactionType.GAME_FEE, fee, now);
-            markRegistered(registration, fee, now);
+            markRegistered(registration, now);
             registrationRepository.save(registration);
         } else {
             Long maxKey = registrationRepository.findMaxQueueKey(game.getId());
             registration.setStatus(RegistrationStatus.WAITLISTED);
             registration.setJoinedAt(now);
             registration.setQueueKey(maxKey == null ? 1L : maxKey + 1);
-            registration.setFeeCharged(BigDecimal.ZERO);
             registrationRepository.save(registration);
             position = waitlistPosition(game.getId(), registration);
         }
         return new RegisterResponse(registration.getStatus().name(), position, userRepository.findBalance(userId));
     }
 
-    // Registered: refunded, and the first on the wait list moves up. Wait-listed: leaves the wait list.
+    // Refunds the whole fee. Registered: the first on the wait list moves up. Wait-listed: leaves the wait list.
     @Transactional
     public WithdrawResponse withdraw(Long userId, Long gameId) {
         TeamMembershipEntity membership = requireMembership(userId);
@@ -258,8 +324,8 @@ public class GameService {
                 .filter(r -> r.getStatus() != RegistrationStatus.WITHDRAWN)
                 .orElseThrow(() -> new ConflictException(GameReasons.NOT_REGISTERED));
 
+        refund(game, registration, now);
         if (registration.getStatus() == RegistrationStatus.REGISTERED) {
-            refund(game, registration, now);
             registration.setStatus(RegistrationStatus.WITHDRAWN);
             registrationRepository.saveAndFlush(registration);
             long registered = registrationRepository.countByGame_IdAndStatus(game.getId(), RegistrationStatus.REGISTERED);
@@ -277,7 +343,8 @@ public class GameService {
 
     // ---- Moving players between the list and the wait list ----
 
-    // Fills free spots from the front of the wait list, charging each promoted player (even below zero)
+    // Fills free spots from the front of the wait list. Their fee is already held, so no money moves, except for
+    // players who joined before the wait list took fees: they pay now, or stay waiting if they can't cover it.
     private void promoteWhileSpace(GameEntity game, long registered, Instant now) {
         if (registered >= game.getMaxPlayers()) {
             return;
@@ -288,19 +355,16 @@ public class GameService {
             if (registered >= game.getMaxPlayers()) {
                 break;
             }
-            Long nextUserId = next.getUser().getId();
-            BigDecimal fee = game.getFee();
-            if (fee.signum() > 0) {
-                userRepository.addToBalance(nextUserId, fee.negate());
-                ledgerService.recordGameMovement(game, nextUserId, TransactionType.GAME_FEE, fee, now);
+            if (!takeMissingFee(game, next, now)) {
+                continue;
             }
-            markRegistered(next, fee, now);
+            markRegistered(next, now);
             registered++;
         }
     }
 
-    // A smaller maxPlayers: the last to register are refunded and go to the top of the wait list,
-    // keeping their registration order
+    // A smaller maxPlayers: the last to register go to the top of the wait list, keeping their
+    // registration order. Their fee stays pending.
     private void moveLastRegisteredToWaitlist(GameEntity game, int howMany, Instant now) {
         List<GameRegistrationEntity> lastFirst = registrationRepository
                 .findByGame_IdAndStatusOrderByRegisteredAtDescIdDesc(game.getId(), RegistrationStatus.REGISTERED)
@@ -309,29 +373,120 @@ public class GameService {
         long key = (minKey == null ? 1L : minKey) - 1;
         // lastFirst is newest first, so walking it gives the newest the highest key below the old front
         for (GameRegistrationEntity registration : lastFirst) {
-            refund(game, registration, now);
             registration.setStatus(RegistrationStatus.WAITLISTED);
             registration.setJoinedAt(now);
             registration.setQueueKey(key--);
         }
     }
 
-    private static void markRegistered(GameRegistrationEntity registration, BigDecimal fee, Instant now) {
+    private static void markRegistered(GameRegistrationEntity registration, Instant now) {
         registration.setStatus(RegistrationStatus.REGISTERED);
         registration.setRegisteredAt(now);
         registration.setJoinedAt(null);
         registration.setQueueKey(null);
-        registration.setFeeCharged(fee);
+    }
+
+    // ---- Money ----
+
+    private static BigDecimal missingFee(GameEntity game, GameRegistrationEntity registration) {
+        return game.getFee().subtract(registration.getFeeCharged()).max(BigDecimal.ZERO);
+    }
+
+    // Takes what the player hasn't paid yet. False, with nothing changed, if their balance can't cover it.
+    private boolean takeMissingFee(GameEntity game, GameRegistrationEntity registration, Instant now) {
+        BigDecimal missing = missingFee(game, registration);
+        if (missing.signum() == 0) {
+            return true;
+        }
+        Long playerId = registration.getUser().getId();
+        if (userRepository.subtractIfCovered(playerId, missing) == 0) {
+            return false;
+        }
+        ledgerService.recordGameMovement(game, playerId, TransactionType.GAME_FEE, missing, now);
+        registration.setFeeCharged(registration.getFeeCharged().add(missing));
+        return true;
+    }
+
+    // A no-show: an odd cent stays with the kept half ($12.55: $6.28 kept, $6.27 back)
+    private void refundHalf(GameEntity game, GameRegistrationEntity registration, Instant now) {
+        BigDecimal charged = registration.getFeeCharged();
+        BigDecimal kept = charged.divide(BigDecimal.valueOf(2), 2, RoundingMode.UP);
+        giveBack(game, registration, charged.subtract(kept), now);
     }
 
     private void refund(GameEntity game, GameRegistrationEntity registration, Instant now) {
-        BigDecimal charged = registration.getFeeCharged();
-        if (charged != null && charged.signum() > 0) {
+        giveBack(game, registration, registration.getFeeCharged(), now);
+    }
+
+    private void giveBack(GameEntity game, GameRegistrationEntity registration, BigDecimal amount, Instant now) {
+        if (amount.signum() > 0) {
             Long playerId = registration.getUser().getId();
-            userRepository.addToBalance(playerId, charged);
-            ledgerService.recordGameMovement(game, playerId, TransactionType.GAME_REFUND, charged, now);
+            userRepository.addToBalance(playerId, amount);
+            ledgerService.recordGameMovement(game, playerId, TransactionType.GAME_REFUND, amount, now);
+            registration.setFeeCharged(registration.getFeeCharged().subtract(amount));
         }
-        registration.setFeeCharged(BigDecimal.ZERO);
+    }
+
+    // ---- Confirming ----
+
+    // Registered and wait-listed players, by user id
+    private SortedMap<Long, GameRegistrationEntity> activeByUserId(GameEntity game) {
+        SortedMap<Long, GameRegistrationEntity> active = new TreeMap<>();
+        for (GameRegistrationEntity registration : registrationRepository.findByGame_Id(game.getId())) {
+            if (registration.getStatus() != RegistrationStatus.WITHDRAWN) {
+                active.put(registration.getUser().getId(), registration);
+            }
+        }
+        return active;
+    }
+
+    // Adds a row for everyone who played without being signed up, reusing the row of a player who had withdrawn
+    private void addTurnedUp(GameEntity game, Set<Long> played, SortedMap<Long, GameRegistrationEntity> registrations) {
+        for (Long playerId : played) {
+            registrations.computeIfAbsent(playerId, id -> registrationRepository
+                    .findByGame_IdAndUser_Id(game.getId(), id)
+                    .orElseGet(() -> {
+                        GameRegistrationEntity added = new GameRegistrationEntity();
+                        added.setGame(game);
+                        added.setUser(userRepository.getReferenceById(id));
+                        return added;
+                    }));
+        }
+    }
+
+    // Locks every balance the confirm may change, then lists all the players who can't cover what they owe
+    private void requireFeesCovered(
+            GameEntity game, Set<Long> played, SortedMap<Long, GameRegistrationEntity> registrations) {
+        if (registrations.isEmpty()) {
+            return;
+        }
+        List<Long> cannotCover = new ArrayList<>();
+        for (Object[] row : userRepository.lockBalances(registrations.keySet())) {
+            Long playerId = ((Number) row[0]).longValue();
+            BigDecimal missing = missingFee(game, registrations.get(playerId));
+            if (played.contains(playerId) && missing.signum() > 0 && ((BigDecimal) row[1]).compareTo(missing) < 0) {
+                cannotCover.add(playerId);
+            }
+        }
+        if (!cannotCover.isEmpty()) {
+            throw new ConflictException(GameReasons.INSUFFICIENT_BALANCE, cannotCover);
+        }
+    }
+
+    // Repeated ids count once
+    private Set<Long> validatePlayed(ConfirmGameRequest request, Long teamId) {
+        if (request == null || request.playedUserIds() == null) {
+            throw badRequest("playedUserIds is required");
+        }
+        Set<Long> played = new HashSet<>(request.playedUserIds());
+        if (played.contains(null)) {
+            throw badRequest("playedUserIds can't hold null");
+        }
+        if (!played.isEmpty()
+                && !new HashSet<>(teamMembershipRepository.findMemberIds(teamId, played)).containsAll(played)) {
+            throw badRequest("Everyone in playedUserIds must be in the team");
+        }
+        return played;
     }
 
     private int waitlistPosition(Long gameId, GameRegistrationEntity registration) {
@@ -355,7 +510,8 @@ public class GameService {
 
         List<GameDetailResponse.Player> players = registered.stream()
                 .map(row -> new GameDetailResponse.Player(row.userId(), row.fullName(),
-                        captain ? row.email() : null, row.avatarUrl(), GameTime.inTeamZone(row.registeredAt())))
+                        captain ? row.email() : null, row.avatarUrl(), GameTime.inTeamZone(row.registeredAt()),
+                        row.attendance() != null ? row.attendance().name() : null))
                 .toList();
         List<GameDetailResponse.WaitlistEntry> waitlist = new ArrayList<>();
         Integer myPosition = null;
@@ -367,10 +523,9 @@ public class GameService {
                 myPosition = i + 1;
             }
         }
-        String myStatus = rows.stream()
+        RegistrationRow mine = rows.stream()
                 .filter(row -> row.userId().equals(viewerId))
-                .map(row -> row.status().name())
-                .findFirst().orElse("NONE");
+                .findFirst().orElse(null);
         BigDecimal feesCollected = captain
                 ? registered.stream().map(RegistrationRow::feeCharged).reduce(BigDecimal.ZERO, BigDecimal::add)
                 : null;
@@ -384,8 +539,10 @@ public class GameService {
                 displayStatus(game, now),
                 registered.size(),
                 waiting.size(),
-                myStatus,
+                mine != null ? mine.status().name() : "NONE",
                 myPosition,
+                FeeStatus.of(mine != null ? mine.feeCharged() : null, game).name(),
+                GameTime.inTeamZone(game.getConfirmedAt()),
                 players,
                 waitlist,
                 feesCollected);

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ConflictResponse> conflict(ConflictException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ConflictResponse(exception.getReason()));
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ConflictResponse(exception.getReason(), exception.getUserIds()));
     }
 }

@@ -77,8 +77,16 @@ public abstract class CaptainApiTest {
     }
 
     protected RequestPostProcessor asCaptain() {
+        return as(captain, "ROLE_CAPTAIN");
+    }
+
+    protected RequestPostProcessor asPlayer(UserEntity player) {
+        return as(player, "ROLE_PLAYER");
+    }
+
+    private static RequestPostProcessor as(UserEntity user, String roleName) {
         return authentication(new UsernamePasswordAuthenticationToken(
-                captain, null, List.of(new SimpleGrantedAuthority("ROLE_CAPTAIN"))));
+                user, null, List.of(new SimpleGrantedAuthority(roleName))));
     }
 
     // Empties the persistence context first, so entities the test created can't hide a query

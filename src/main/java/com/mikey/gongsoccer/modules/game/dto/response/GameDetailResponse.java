@@ -18,17 +18,20 @@ public record GameDetailResponse(
         long waitlistCount,
         String myStatus,
         Integer myWaitlistPosition,
+        String myFeeStatus,
+        OffsetDateTime confirmedAt,
         List<Player> players,
         List<WaitlistEntry> waitlist,
         @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal feesCollected) {
 
-    // email is only sent to captains
+    // email is only sent to captains. attendance is null until the captain confirms, then PLAYED or NO_SHOW.
     public record Player(
             Long userId,
             String fullName,
             @JsonInclude(JsonInclude.Include.NON_NULL) String email,
             String avatarUrl,
-            OffsetDateTime registeredAt) {
+            OffsetDateTime registeredAt,
+            String attendance) {
     }
 
     public record WaitlistEntry(

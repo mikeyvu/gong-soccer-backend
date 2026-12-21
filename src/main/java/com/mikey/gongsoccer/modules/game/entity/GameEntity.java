@@ -52,6 +52,9 @@ public class GameEntity {
 
     private Instant cancelledAt;
 
+    // When the captain confirmed who played, which settles every fee. Null until then.
+    private Instant confirmedAt;
+
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();
