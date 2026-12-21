@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.game.controller;
 
+import com.mikey.gongsoccer.modules.game.dto.request.ConfirmGameRequest;
 import com.mikey.gongsoccer.modules.game.dto.request.GameRequest;
 import com.mikey.gongsoccer.modules.game.dto.response.GameDetailResponse;
 import com.mikey.gongsoccer.modules.game.service.GameService;
@@ -35,6 +36,15 @@ public class CaptainGameController {
             @RequestBody(required = false) GameRequest request,
             @AuthenticationPrincipal UserEntity principal) {
         return ResponseEntity.ok(gameService.update(principal.getId(), id, request));
+    }
+
+    // Settles every fee once: full for those who played, half for a no-show
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<GameDetailResponse> confirm(
+            @PathVariable Long id,
+            @RequestBody(required = false) ConfirmGameRequest request,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(gameService.confirm(principal.getId(), id, request));
     }
 
     @PostMapping("/{id}/cancel")

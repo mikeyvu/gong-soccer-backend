@@ -19,6 +19,8 @@ public interface GameRegistrationRepository extends JpaRepository<GameRegistrati
 
     List<GameRegistrationEntity> findByGame_IdInAndUser_Id(Collection<Long> gameIds, Long userId);
 
+    List<GameRegistrationEntity> findByGame_Id(Long gameId);
+
     long countByGame_IdAndStatus(Long gameId, RegistrationStatus status);
 
     long countByGame_IdAndStatusAndQueueKeyLessThan(Long gameId, RegistrationStatus status, Long queueKey);
@@ -49,7 +51,8 @@ public interface GameRegistrationRepository extends JpaRepository<GameRegistrati
     // Projection: loading user entities would also load their eager memberships
     @Query("""
             select new com.mikey.gongsoccer.modules.game.repository.RegistrationRow(
-                u.id, u.email, p.fullName, p.avatar, r.status, r.registeredAt, r.joinedAt, r.queueKey, r.feeCharged)
+                u.id, u.email, p.fullName, p.avatar, r.status, r.registeredAt, r.joinedAt, r.queueKey, r.feeCharged,
+                r.attendance)
             from GameRegistrationEntity r
             join r.user u
             left join UserProfileEntity p on p.userId = u.id
@@ -57,9 +60,13 @@ public interface GameRegistrationRepository extends JpaRepository<GameRegistrati
             """)
     List<RegistrationRow> findRows(@Param("gameId") Long gameId);
 
-    // [count, sum of fees] over the caller's played games: still registered, game not cancelled, start passed
+    // [games played, sum of fees] over the caller's games that went ahead: still registered, not cancelled, start
+    // passed. No-shows aren't counted as played, but the fee they paid is in the sum.
     @Query("""
-            select count(r), coalesce(sum(r.feeCharged), 0) from GameRegistrationEntity r join r.game g
+            select coalesce(sum(case when r.attendance = com.mikey.gongsoccer.modules.game.entity.Attendance.NO_SHOW
+                                     then 0 else 1 end), 0),
+                   coalesce(sum(r.feeCharged), 0)
+            from GameRegistrationEntity r join r.game g
             where r.user.id = :userId
               and r.status = com.mikey.gongsoccer.modules.game.entity.RegistrationStatus.REGISTERED
               and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED

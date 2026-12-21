@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
@@ -16,6 +18,11 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
     // Serializes one user's team create/join requests so a double submit can't make two memberships.
     @Query(value = "select id from users where id = :userId for update", nativeQuery = true)
     Long lockById(@Param("userId") Long userId);
+
+    // [id, balance] of each user, locked in id order so two games settling at once can't deadlock
+    @Query(value = "select id, coalesce(balance, 0) from users where id in (:userIds) order by id for update",
+            nativeQuery = true)
+    List<Object[]> lockBalances(@Param("userIds") Collection<Long> userIds);
 
     // Atomic increment so concurrent approvals can't overwrite each other
     @Modifying

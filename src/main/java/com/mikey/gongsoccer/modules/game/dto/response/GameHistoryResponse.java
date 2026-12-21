@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 // The usual page fields plus totals over the caller's whole history (not just this page):
-// playedCount = games played, totalCharged = fees kept for them (withdrawn and cancelled games were refunded)
+// playedCount = games played, without no-shows; totalCharged = fees paid and not refunded, no-shows included
 public record GameHistoryResponse(
         List<GameHistoryItem> content,
         int page,

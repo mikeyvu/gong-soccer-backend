@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.game.repository;
 
+import com.mikey.gongsoccer.modules.game.entity.Attendance;
 import com.mikey.gongsoccer.modules.game.entity.RegistrationStatus;
 
 import java.math.BigDecimal;
@@ -15,5 +16,6 @@ public record RegistrationRow(
         Instant registeredAt,
         Instant joinedAt,
         Long queueKey,
-        BigDecimal feeCharged) {
+        BigDecimal feeCharged,
+        Attendance attendance) {
 }
