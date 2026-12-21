@@ -17,6 +17,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class TeamService {
+    private static final String ROLE_PREFIX = "ROLE_";
     private static final String CAPTAIN_ROLE = "ROLE_CAPTAIN";
     private static final String PLAYER_ROLE = "ROLE_PLAYER";
 
@@ -54,6 +55,7 @@ public class TeamService {
             if (player.getBalance() == null) {
                 player.setBalance(BigDecimal.ZERO);
             }
+            player.setRole(player.getRole().substring(ROLE_PREFIX.length()));
         });
         return players.stream()
                 .sorted(Comparator.comparing(
