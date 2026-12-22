@@ -38,3 +38,8 @@ spring:
 
 file:
   upload-dir: uploads/avatars
+
+# One log line per API request (logger "gongsoccer.requests"); set to false to turn it off
+app:
+  request-logging:
+    enabled: true
