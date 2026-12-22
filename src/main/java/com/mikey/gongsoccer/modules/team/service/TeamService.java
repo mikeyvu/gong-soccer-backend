@@ -30,6 +30,17 @@ public class TeamService {
                 .getTeamEntity();
     }
 
+    // Same team as getCaptainTeam, in one scalar query
+    public Long getCaptainTeamId(Long userId) {
+        return teamMembershipRepository.findTeamIdsByRole(userId, CAPTAIN_ROLE).stream()
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Team not found"));
+    }
+
+    public boolean isMember(Long userId, Long teamId) {
+        return teamMembershipRepository.existsByUserEntity_IdAndTeamEntity_Id(userId, teamId);
+    }
+
     // Only captains reach this (/api/captain/**), so the join code is safe to return
     public CaptainTeamResponse getTeamInfo(Long userId) {
         TeamEntity team = getCaptainTeam(userId);

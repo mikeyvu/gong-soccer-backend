@@ -26,8 +26,9 @@ public class TopUpReviewController {
     public ResponseEntity<PageResponse<CaptainTopUpResponse>> list(
             @RequestParam(defaultValue = "PENDING") TopUpStatus status,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "5") int size) {
-        return ResponseEntity.ok(topUpService.listByStatus(status, page, size));
+            @RequestParam(defaultValue = "5") int size,
+            @AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(topUpService.listByStatus(principal.getId(), status, page, size));
     }
 
     @PostMapping("/{id}/approve")

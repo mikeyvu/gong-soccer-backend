@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.topup.controller;
 
+import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpRequestEntity;
 import com.mikey.gongsoccer.modules.topup.entity.TopUpStatus;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
@@ -57,8 +58,8 @@ class TopUpReviewControllerTest extends CaptainApiTest {
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.content.length()").value(5)));
 
-        // The count query is skipped when the page is not full
-        assertThat(statements).isBetween(1L, 2L);
+        // The captain's team id, the page query, and the count query (skipped when the page is not full)
+        assertThat(statements).isBetween(2L, 3L);
     }
 
     @ParameterizedTest
@@ -85,6 +86,76 @@ class TopUpReviewControllerTest extends CaptainApiTest {
                 .andExpect(jsonPath("$").value(hasKey("userFullName")))
                 .andExpect(jsonPath("$.userFullName").value(nullValue()))
                 .andExpect(jsonPath("$.status").value(expectedStatus));
+    }
+
+    @Test
+    void listShowsOnlyOwnTeamRequests() throws Exception {
+        UserEntity ownPlayer = createMember("ROLE_PLAYER", "Own Player");
+        TeamEntity otherTeam = createTeam("Other team");
+        UserEntity otherCaptain = createMember(otherTeam, "ROLE_CAPTAIN", "Other Captain");
+        UserEntity otherPlayer = createMember(otherTeam, "ROLE_PLAYER", "Other Player");
+        Long own = createTopUp(ownPlayer, 2);
+        Long other = createTopUp(otherPlayer, 1);
+
+        mockMvc.perform(get("/api/captain/top-ups").with(asCaptain()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(own))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mockMvc.perform(get("/api/captain/top-ups").with(asCaptain(otherCaptain)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(other))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"approve", "reject"})
+    void reviewOfAnotherTeamsRequestIsNotFoundAndChangesNothing(String action) throws Exception {
+        TeamEntity otherTeam = createTeam("Other team");
+        createMember(otherTeam, "ROLE_CAPTAIN", "Other Captain");
+        UserEntity otherPlayer = createMember(otherTeam, "ROLE_PLAYER", "Other Player");
+        Long id = createTopUp(otherPlayer, 1);
+
+        mockMvc.perform(post("/api/captain/top-ups/{id}/{action}", id, action).with(asCaptain()))
+                .andExpect(status().isNotFound());
+
+        entityManager.clear();
+        assertThat(entityManager.find(TopUpRequestEntity.class, id).getStatus()).isEqualTo(TopUpStatus.PENDING);
+        assertThat(entityManager.find(UserEntity.class, otherPlayer.getId()).getBalance()).isEqualByComparingTo("0");
+        assertThat(entityManager.find(TeamEntity.class, team.getId()).getFundBalance()).isEqualByComparingTo("0");
+        assertThat(entityManager.find(TeamEntity.class, otherTeam.getId()).getFundBalance()).isEqualByComparingTo("0");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"approve", "reject"})
+    void reviewOfAnotherTeamsReviewedRequestIsNotFoundNotConflict(String action) throws Exception {
+        TeamEntity otherTeam = createTeam("Other team");
+        UserEntity otherPlayer = createMember(otherTeam, "ROLE_PLAYER", "Other Player");
+        Long id = createTopUp(otherPlayer, 1);
+        entityManager.createNativeQuery("update top_up_requests set status = 'REJECTED' where id = :id")
+                .setParameter("id", id)
+                .executeUpdate();
+
+        mockMvc.perform(post("/api/captain/top-ups/{id}/{action}", id, action).with(asCaptain()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void approveCreditsOwnTeamFundOnly() throws Exception {
+        UserEntity ownPlayer = createMember("ROLE_PLAYER", "Own Player");
+        TeamEntity otherTeam = createTeam("Other team");
+        Long id = createTopUp(ownPlayer, 1);
+
+        mockMvc.perform(post("/api/captain/top-ups/{id}/approve", id).with(asCaptain()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        entityManager.clear();
+        assertThat(entityManager.find(UserEntity.class, ownPlayer.getId()).getBalance()).isEqualByComparingTo("50");
+        assertThat(entityManager.find(TeamEntity.class, team.getId()).getFundBalance()).isEqualByComparingTo("50");
+        assertThat(entityManager.find(TeamEntity.class, otherTeam.getId()).getFundBalance()).isEqualByComparingTo("0");
     }
 
     // Dated in 1970 so these come before any requests already in the database

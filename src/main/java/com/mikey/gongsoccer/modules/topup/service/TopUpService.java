@@ -59,24 +59,25 @@ public class TopUpService {
                 .toList();
     }
 
-    // Captain side: all players' requests, since there is only one team for now.
+    // Captain side: requests from members of the captain's own team.
     // Oldest first so the captain reviews requests in the order they came in.
-    public PageResponse<CaptainTopUpResponse> listByStatus(TopUpStatus status, int page, int size) {
+    public PageResponse<CaptainTopUpResponse> listByStatus(Long captainId, TopUpStatus status, int page, int size) {
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be 0 or greater");
         }
         if (size < 1 || size > MAX_PAGE_SIZE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
         }
+        Long teamId = teamService.getCaptainTeamId(captainId);
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").ascending().and(Sort.by("id").ascending()));
-        return PageResponse.from(topUpRequestRepository.findCaptainTopUps(status, pageable));
+        return PageResponse.from(topUpRequestRepository.findCaptainTopUps(teamId, status, pageable));
     }
 
     @Transactional
     public CaptainTopUpResponse approve(Long requestId, Long captainId) {
-        TopUpRequestEntity request = loadPendingForUpdate(requestId);
         // Looked up before any writes so a captain without a team fails cleanly
         TeamEntity team = teamService.getCaptainTeam(captainId);
+        TopUpRequestEntity request = loadPendingForUpdate(requestId, team.getId());
 
         userRepository.addToBalance(request.getUserEntity().getId(), request.getAmount());
         teamRepository.addToFundBalance(team.getId(), request.getAmount());
@@ -87,7 +88,8 @@ public class TopUpService {
 
     @Transactional
     public CaptainTopUpResponse reject(Long requestId, Long captainId) {
-        TopUpRequestEntity request = loadPendingForUpdate(requestId);
+        Long teamId = teamService.getCaptainTeamId(captainId);
+        TopUpRequestEntity request = loadPendingForUpdate(requestId, teamId);
         markReviewed(request, TopUpStatus.REJECTED, captainId);
         return toCaptainResponse(request);
     }
@@ -97,8 +99,10 @@ public class TopUpService {
         return CaptainTopUpResponse.from(request, fullName);
     }
 
-    private TopUpRequestEntity loadPendingForUpdate(Long requestId) {
+    // Another team's request is reported as not found, before the status check, so its existence isn't revealed
+    private TopUpRequestEntity loadPendingForUpdate(Long requestId, Long teamId) {
         TopUpRequestEntity request = topUpRequestRepository.findByIdForUpdate(requestId)
+                .filter(found -> teamService.isMember(found.getUserEntity().getId(), teamId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Top-up request not found"));
         if (request.getStatus() != TopUpStatus.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Top-up request has already been reviewed");
