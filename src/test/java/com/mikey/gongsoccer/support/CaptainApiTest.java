@@ -45,15 +45,24 @@ public abstract class CaptainApiTest {
 
     @BeforeEach
     void createTeamWithCaptain() {
-        team = new TeamEntity();
-        team.setName("Test team");
-        team.setFundBalance(BigDecimal.ZERO);
-        entityManager.persist(team);
+        team = createTeam("Test team");
         captain = createMember("ROLE_CAPTAIN", "Casey Captain");
+    }
+
+    protected TeamEntity createTeam(String name) {
+        TeamEntity newTeam = new TeamEntity();
+        newTeam.setName(name);
+        newTeam.setFundBalance(BigDecimal.ZERO);
+        entityManager.persist(newTeam);
+        return newTeam;
     }
 
     // A null fullName means the user has no profile
     protected UserEntity createMember(String roleName, String fullName) {
+        return createMember(team, roleName, fullName);
+    }
+
+    protected UserEntity createMember(TeamEntity memberTeam, String roleName, String fullName) {
         UserEntity user = new UserEntity();
         user.setEmail(UUID.randomUUID() + "@test.invalid");
         user.setPasswordHash("unused");
@@ -63,7 +72,7 @@ public abstract class CaptainApiTest {
 
         TeamMembershipEntity membership = new TeamMembershipEntity();
         membership.setUserEntity(user);
-        membership.setTeamEntity(team);
+        membership.setTeamEntity(memberTeam);
         membership.setRoleEntity(findOrCreateRole(roleName));
         entityManager.persist(membership);
 
@@ -78,6 +87,10 @@ public abstract class CaptainApiTest {
 
     protected RequestPostProcessor asCaptain() {
         return as(captain, "ROLE_CAPTAIN");
+    }
+
+    protected RequestPostProcessor asCaptain(UserEntity otherCaptain) {
+        return as(otherCaptain, "ROLE_CAPTAIN");
     }
 
     protected RequestPostProcessor asPlayer(UserEntity player) {

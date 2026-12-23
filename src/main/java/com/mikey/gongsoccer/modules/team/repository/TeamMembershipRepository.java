@@ -20,6 +20,12 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEn
 
     boolean existsByUserEntity_Id(Long userId);
 
+    boolean existsByUserEntity_IdAndTeamEntity_Id(Long userId, Long teamId);
+
+    // Team ids only, without loading memberships and their eager users
+    @Query("select tm.teamEntity.id from TeamMembershipEntity tm where tm.userEntity.id = :userId and tm.roleEntity.name = :roleName order by tm.id")
+    List<Long> findTeamIdsByRole(@Param("userId") Long userId, @Param("roleName") String roleName);
+
     // Which of these users are in the team
     @Query("select tm.userEntity.id from TeamMembershipEntity tm where tm.teamEntity.id = :teamId and tm.userEntity.id in :userIds")
     List<Long> findMemberIds(@Param("teamId") Long teamId, @Param("userIds") Collection<Long> userIds);

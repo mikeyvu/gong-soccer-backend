@@ -19,7 +19,8 @@ import java.util.Optional;
 public interface TopUpRequestRepository extends JpaRepository<TopUpRequestEntity, Long> {
     List<TopUpRequestEntity> findByUserEntity_IdOrderByCreatedAtDescIdDesc(Long userId);
 
-    // Projection in one query: loading user entities would also load each user's eager memberships (N+1)
+    // Projection in one query: loading user entities would also load each user's eager memberships (N+1).
+    // Only requests from members of the given team
     @Query(value = """
             select new com.mikey.gongsoccer.modules.topup.dto.response.CaptainTopUpResponse(
                 t.id, u.id, u.email, p.fullName, t.amount, t.status, t.createdAt, t.reviewedAt)
@@ -27,9 +28,16 @@ public interface TopUpRequestRepository extends JpaRepository<TopUpRequestEntity
             join t.userEntity u
             left join UserProfileEntity p on p.userId = u.id
             where t.status = :status
+            and exists (select 1 from TeamMembershipEntity tm where tm.userEntity.id = u.id and tm.teamEntity.id = :teamId)
             """,
-            countQuery = "select count(t) from TopUpRequestEntity t where t.status = :status")
-    Page<CaptainTopUpResponse> findCaptainTopUps(@Param("status") TopUpStatus status, Pageable pageable);
+            countQuery = """
+            select count(t) from TopUpRequestEntity t
+            where t.status = :status
+            and exists (select 1 from TeamMembershipEntity tm where tm.userEntity.id = t.userEntity.id and tm.teamEntity.id = :teamId)
+            """)
+    Page<CaptainTopUpResponse> findCaptainTopUps(@Param("teamId") Long teamId,
+                                                 @Param("status") TopUpStatus status,
+                                                 Pageable pageable);
 
     // Row lock so two captains can't review the same request at once (double credit)
     @Lock(LockModeType.PESSIMISTIC_WRITE)
