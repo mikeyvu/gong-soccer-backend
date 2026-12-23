@@ -3,6 +3,7 @@ package com.mikey.gongsoccer.modules.user.controller;
 import com.mikey.gongsoccer.modules.user.dto.request.CompleteProfileRequest;
 import com.mikey.gongsoccer.modules.user.dto.response.BalanceResponse;
 import com.mikey.gongsoccer.modules.user.dto.response.ProfileResponse;
+import com.mikey.gongsoccer.modules.user.dto.response.UserProfileResponse;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
 import com.mikey.gongsoccer.modules.user.entity.UserProfileEntity;
 import com.mikey.gongsoccer.modules.user.repository.UserProfileRepository;
@@ -27,6 +28,12 @@ public class ProfileController {
     private final UserProfileRepository userProfileRepository;
     private final FileStorageService fileStorageService;
     private final UserService userService;
+
+    // The caller's name and photo, null when they have no profile
+    @GetMapping("/profile")
+    public ResponseEntity<UserProfileResponse> profile(@AuthenticationPrincipal UserEntity principal) {
+        return ResponseEntity.ok(userService.getProfile(principal.getId()));
+    }
 
     @PostMapping(value = "/profile", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ProfileResponse> completeProfile(
