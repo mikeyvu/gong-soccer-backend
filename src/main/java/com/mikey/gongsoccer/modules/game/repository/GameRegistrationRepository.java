@@ -1,6 +1,5 @@
 package com.mikey.gongsoccer.modules.game.repository;
 
-import com.mikey.gongsoccer.modules.game.entity.Attendance;
 import com.mikey.gongsoccer.modules.game.entity.GameRegistrationEntity;
 import com.mikey.gongsoccer.modules.game.entity.RegistrationStatus;
 import org.springframework.data.domain.Page;
@@ -102,26 +101,4 @@ public interface GameRegistrationRepository extends JpaRepository<GameRegistrati
               and (g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.CANCELLED or g.startsAt <= :now)
             """)
     Page<GameRegistrationEntity> findHistory(@Param("userId") Long userId, @Param("now") Instant now, Pageable pageable);
-
-    // The part of findHistory that is PLAYED or NO_SHOW. No attendance yet (not confirmed) counts as PLAYED.
-    @EntityGraph(attributePaths = "game")
-    @Query(value = """
-            select r from GameRegistrationEntity r join r.game g
-            where r.user.id = :userId
-              and r.status = com.mikey.gongsoccer.modules.game.entity.RegistrationStatus.REGISTERED
-              and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED
-              and g.startsAt <= :now
-              and coalesce(r.attendance, com.mikey.gongsoccer.modules.game.entity.Attendance.PLAYED) = :outcome
-            order by g.startsAt desc, g.id desc
-            """,
-            countQuery = """
-            select count(r) from GameRegistrationEntity r join r.game g
-            where r.user.id = :userId
-              and r.status = com.mikey.gongsoccer.modules.game.entity.RegistrationStatus.REGISTERED
-              and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED
-              and g.startsAt <= :now
-              and coalesce(r.attendance, com.mikey.gongsoccer.modules.game.entity.Attendance.PLAYED) = :outcome
-            """)
-    Page<GameRegistrationEntity> findHistoryByOutcome(@Param("userId") Long userId, @Param("now") Instant now,
-                                                      @Param("outcome") Attendance outcome, Pageable pageable);
 }

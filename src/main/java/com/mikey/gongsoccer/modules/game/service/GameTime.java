@@ -1,6 +1,7 @@
 package com.mikey.gongsoccer.modules.game.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 
@@ -10,6 +11,10 @@ public final class GameTime {
     public static final ZoneId TEAM_ZONE = ZoneId.of("Australia/Sydney");
 
     private GameTime() {
+    }
+
+    public static Instant startOfDay(LocalDate date) {
+        return date.atStartOfDay(TEAM_ZONE).toInstant();
     }
 
     public static OffsetDateTime inTeamZone(Instant instant) {
