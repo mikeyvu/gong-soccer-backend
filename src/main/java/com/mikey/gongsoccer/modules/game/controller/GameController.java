@@ -26,6 +26,7 @@ public class GameController {
     private final GameService gameService;
 
     // UPCOMING: scheduled and in the future, soonest first. CANCELLED: cancelled games still in the future.
+    // PLAYED: games that have started, newest first, at most 50.
     @GetMapping
     public ResponseEntity<List<GameResponse>> list(
             @RequestParam(defaultValue = "UPCOMING") GameService.ListFilter status,

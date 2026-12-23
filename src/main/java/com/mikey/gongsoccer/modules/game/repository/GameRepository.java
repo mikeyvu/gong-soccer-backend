@@ -16,7 +16,10 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
     List<GameEntity> findByTeamEntity_IdAndStatusAndStartsAtAfterOrderByStartsAtAscIdAsc(
             Long teamId, GameStatus status, Instant after);
 
-    // Every change to a game's players happens under this lock: registering, withdrawing, editing, cancelling
+    List<GameEntity> findTop50ByTeamEntity_IdAndStatusAndStartsAtLessThanEqualOrderByStartsAtDescIdDesc(
+            Long teamId, GameStatus status, Instant now);
+
+    // Every change to a game's players happens under this lock: registering, withdrawing, editing, cancelling, confirming
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from GameEntity g where g.id = :id")
     Optional<GameEntity> findByIdForUpdate(@Param("id") Long id);

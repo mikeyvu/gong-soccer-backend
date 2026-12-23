@@ -45,7 +45,13 @@ public class GameRegistrationEntity {
     // Wait-list order, lowest first. Players moved down by a smaller maxPlayers get keys below the current minimum.
     private Long queueKey;
 
-    // What this player has paid for this game and not had refunded
+    // Null until the captain confirms who played
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private Attendance attendance;
+
+    // What this player has paid for this game and not had refunded. Held (pending) from registering or joining
+    // the wait list until the captain confirms. Wait-listed rows from before that rule hold 0.
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal feeCharged = BigDecimal.ZERO;
 }

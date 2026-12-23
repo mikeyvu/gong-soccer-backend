@@ -13,4 +13,6 @@ public class TeamPlayerResponse {
     private String fullName;
     private String avatarUrl;
     private BigDecimal balance;
+    // "CAPTAIN" or "PLAYER": the role in this team
+    private String role;
 }
