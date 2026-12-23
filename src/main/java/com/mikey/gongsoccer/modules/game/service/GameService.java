@@ -25,7 +25,9 @@ import com.mikey.gongsoccer.modules.team.entity.TeamMembershipEntity;
 import com.mikey.gongsoccer.modules.team.repository.TeamMembershipRepository;
 import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,6 +93,22 @@ public class GameService {
                     .findTop50ByTeamEntity_IdAndStatusAndStartsAtLessThanEqualOrderByStartsAtDescIdDesc(
                             teamId, GameStatus.SCHEDULED, now);
         };
+        return toResponses(games, userId, now);
+    }
+
+    // The team's games that have started, weren't cancelled and that the captain has no PLAYED or NO_SHOW history for
+    @Transactional(readOnly = true)
+    public PageResponse<GameResponse> notJoined(Long userId, int page, int size) {
+        TeamMembershipEntity membership = requireCaptain(userId);
+        Pageable pageable = pageRequest(page, size);
+        Instant now = Instant.now();
+        Page<GameEntity> games = gameRepository.findNotJoined(
+                membership.getTeamEntity().getId(), userId, now, pageable);
+        return new PageResponse<>(toResponses(games.getContent(), userId, now), games.getNumber(), games.getSize(),
+                games.getTotalElements(), games.getTotalPages());
+    }
+
+    private List<GameResponse> toResponses(List<GameEntity> games, Long userId, Instant now) {
         if (games.isEmpty()) {
             return List.of();
         }
@@ -101,6 +119,7 @@ public class GameService {
             counts.computeIfAbsent((Long) row[0], id -> new EnumMap<>(RegistrationStatus.class))
                     .put((RegistrationStatus) row[1], (Long) row[2]);
         }
+        Map<Long, Long> playedCounts = playedCounts(games);
         Map<Long, GameRegistrationEntity> mine = registrationRepository.findByGame_IdInAndUser_Id(gameIds, userId)
                 .stream().collect(Collectors.toMap(r -> r.getGame().getId(), Function.identity()));
 
@@ -121,8 +140,35 @@ public class GameService {
                     my != null ? my.getStatus().name() : "NONE",
                     myPosition,
                     FeeStatus.of(my != null ? my.getFeeCharged() : null, game).name(),
-                    GameTime.inTeamZone(game.getConfirmedAt()));
+                    GameTime.inTeamZone(game.getConfirmedAt()),
+                    playedCounts.get(game.getId()));
         }).toList();
+    }
+
+    // How many played each confirmed game, in one query. Games not confirmed yet are left out.
+    private Map<Long, Long> playedCounts(List<GameEntity> games) {
+        Map<Long, Long> counts = new HashMap<>();
+        for (GameEntity game : games) {
+            if (game.getConfirmedAt() != null) {
+                counts.put(game.getId(), 0L);
+            }
+        }
+        if (!counts.isEmpty()) {
+            for (Object[] row : registrationRepository.countPlayedByGame(List.copyOf(counts.keySet()))) {
+                counts.put((Long) row[0], (Long) row[1]);
+            }
+        }
+        return counts;
+    }
+
+    private static Pageable pageRequest(int page, int size) {
+        if (page < 0) {
+            throw badRequest("Page must be 0 or greater");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw badRequest("Size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        return PageRequest.of(page, size);
     }
 
     @Transactional(readOnly = true)
@@ -133,28 +179,28 @@ public class GameService {
     }
 
     // The caller's own games that are over (played or cancelled), newest first,
-    // with totals over the whole history for the "Games played" and "Spent on games" tiles
+    // with totals over the whole history for the "Games played" and "Spent on games" tiles.
+    // outcome (null for everything) filters the games but not those totals.
     @Transactional(readOnly = true)
-    public GameHistoryResponse history(Long userId, int page, int size) {
-        if (page < 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be 0 or greater");
-        }
-        if (size < 1 || size > MAX_PAGE_SIZE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
-        }
+    public GameHistoryResponse history(Long userId, Attendance outcomeFilter, int page, int size) {
+        Pageable pageable = pageRequest(page, size);
         Instant now = Instant.now();
-        PageResponse<GameHistoryItem> items = PageResponse.from(registrationRepository
-                .findHistory(userId, now, PageRequest.of(page, size))
-                .map(registration -> {
-                    GameEntity game = registration.getGame();
-                    String outcome = registration.getStatus() == RegistrationStatus.WITHDRAWN ? "WITHDREW"
-                            : game.getStatus() == GameStatus.CANCELLED ? "CANCELLED"
-                            : registration.getAttendance() == Attendance.NO_SHOW ? "NO_SHOW"
-                            : "PLAYED";
-                    return new GameHistoryItem(game.getId(), GameTime.inTeamZone(game.getStartsAt()),
-                            game.getLocation(), game.getFee(), outcome, registration.getFeeCharged(),
-                            FeeStatus.of(registration.getFeeCharged(), game).name());
-                }));
+        Page<GameRegistrationEntity> registrations = outcomeFilter == null
+                ? registrationRepository.findHistory(userId, now, pageable)
+                : registrationRepository.findHistoryByOutcome(userId, now, outcomeFilter, pageable);
+        Map<Long, Long> playedCounts = playedCounts(
+                registrations.getContent().stream().map(GameRegistrationEntity::getGame).toList());
+        PageResponse<GameHistoryItem> items = PageResponse.from(registrations.map(registration -> {
+            GameEntity game = registration.getGame();
+            String outcome = registration.getStatus() == RegistrationStatus.WITHDRAWN ? "WITHDREW"
+                    : game.getStatus() == GameStatus.CANCELLED ? "CANCELLED"
+                    : registration.getAttendance() == Attendance.NO_SHOW ? "NO_SHOW"
+                    : "PLAYED";
+            return new GameHistoryItem(game.getId(), GameTime.inTeamZone(game.getStartsAt()),
+                    game.getLocation(), game.getFee(), outcome, registration.getFeeCharged(),
+                    FeeStatus.of(registration.getFeeCharged(), game).name(),
+                    playedCounts.get(game.getId()));
+        }));
         Object[] totals = unwrap(registrationRepository.findPlayedTotals(userId, now));
         return GameHistoryResponse.of(items, ((Number) totals[0]).longValue(),
                 ((BigDecimal) totals[1]).setScale(2));
@@ -523,6 +569,8 @@ public class GameService {
                 myPosition = i + 1;
             }
         }
+        Long playedCount = game.getConfirmedAt() == null ? null
+                : rows.stream().filter(row -> row.attendance() == Attendance.PLAYED).count();
         RegistrationRow mine = rows.stream()
                 .filter(row -> row.userId().equals(viewerId))
                 .findFirst().orElse(null);
@@ -543,6 +591,7 @@ public class GameService {
                 myPosition,
                 FeeStatus.of(mine != null ? mine.feeCharged() : null, game).name(),
                 GameTime.inTeamZone(game.getConfirmedAt()),
+                playedCount,
                 players,
                 waitlist,
                 feesCollected);
