@@ -10,9 +10,10 @@ import lombok.ToString;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 // One row per money movement on a player's balance. Written now so the phase 6 history has the data.
-// The team fund is cash the club holds, so game fees and refunds don't change it.
+// The team fund is cash the club holds, so game fees and refunds don't change it. A payback is cash leaving, so it does.
 @Data
 @Entity
 @Table(name = "transactions", indexes = {
@@ -51,4 +52,27 @@ public class TransactionEntity {
 
     @Column(nullable = false)
     private Instant occurredAt;
+
+    // The fields below are only set on entries a captain records by hand
+    @Column(length = 100)
+    private String note;
+
+    // The day the money changed hands, in the team's time zone
+    private LocalDate paidOn;
+
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recorded_by")
+    private UserEntity recordedBy;
+
+    // Set when a captain deletes a wrong entry. Its amounts are already put back, so leave these rows out of
+    // every list and total.
+    private Instant deletedAt;
+
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "deleted_by")
+    private UserEntity deletedBy;
 }
