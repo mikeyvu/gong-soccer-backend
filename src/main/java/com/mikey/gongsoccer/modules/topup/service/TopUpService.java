@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.topup.service;
 
+import com.mikey.gongsoccer.common.MoneyAmounts;
 import com.mikey.gongsoccer.common.dto.PageResponse;
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
 import com.mikey.gongsoccer.modules.team.repository.TeamRepository;
@@ -27,8 +28,6 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class TopUpService {
-    // Matches the amount column: precision 12, scale 2
-    private static final int MAX_INTEGER_DIGITS = 10;
     private static final int MAX_PAGE_SIZE = 50;
 
     private final TopUpRequestRepository topUpRequestRepository;
@@ -38,7 +37,7 @@ public class TopUpService {
     private final TeamService teamService;
 
     public TopUpResponse create(Long userId, BigDecimal amount) {
-        validateAmount(amount);
+        MoneyAmounts.validate(amount);
         // A captain approving it would credit their own team's fund, so a team is required
         if (!teamService.hasTeam(userId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Join a team first");
@@ -114,21 +113,5 @@ public class TopUpService {
         request.setStatus(status);
         request.setReviewedBy(userRepository.getReferenceById(captainId));
         request.setReviewedAt(Instant.now());
-    }
-
-    private void validateAmount(BigDecimal amount) {
-        if (amount == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount is required");
-        }
-        if (amount.signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount must be greater than 0");
-        }
-        BigDecimal normalized = amount.stripTrailingZeros();
-        if (normalized.scale() > 2) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount can have at most 2 decimal places");
-        }
-        if (normalized.precision() - normalized.scale() > MAX_INTEGER_DIGITS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount is too large");
-        }
     }
 }
