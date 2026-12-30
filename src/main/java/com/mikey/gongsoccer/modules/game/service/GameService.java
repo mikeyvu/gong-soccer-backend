@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.game.service;
 
+import com.mikey.gongsoccer.common.DateRange;
 import com.mikey.gongsoccer.common.dto.PageResponse;
 import com.mikey.gongsoccer.common.exception.ConflictException;
 import com.mikey.gongsoccer.modules.game.dto.request.ConfirmGameRequest;
@@ -74,8 +75,6 @@ public class GameService {
     private static final int MAX_LOCATION_LENGTH = 80;
     private static final int MAX_FEE_INTEGER_DIGITS = 10;
     private static final int MAX_PAGE_SIZE = 50;
-    private static final LocalDate MIN_DATE = LocalDate.of(1, 1, 1);
-    private static final LocalDate MAX_DATE = LocalDate.of(9999, 12, 31);
 
     private final GameRepository gameRepository;
     private final GameRegistrationRepository registrationRepository;
@@ -222,14 +221,7 @@ public class GameService {
                 : captain ? EnumSet.allOf(GameOutcome.class)
                 : EnumSet.of(GameOutcome.PLAYED, GameOutcome.NO_SHOW);
 
-        LocalDate first = from == null ? MIN_DATE : from;
-        LocalDate last = to == null ? MAX_DATE : to;
-        if (first.isBefore(MIN_DATE) || first.isAfter(MAX_DATE) || last.isBefore(MIN_DATE) || last.isAfter(MAX_DATE)) {
-            throw badRequest("Dates must be YYYY-MM-DD");
-        }
-        if (first.isAfter(last)) {
-            throw badRequest("From can't be after to");
-        }
+        DateRange range = DateRange.of(from, to);
 
         Sort.Direction direction = sort == HistorySort.OLDEST ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = pageRequest(page, size).withSort(direction, "startsAt", "id");
@@ -239,7 +231,7 @@ public class GameService {
 
         // The end is the start of the next day, not 24 hours later: days with a clock change are 23 or 25 hours long
         Page<PastGameRow> rows = gameRepository.findPastGames(membership.getTeamEntity().getId(), userId,
-                Instant.now(), GameTime.startOfDay(first), GameTime.startOfDay(last.plusDays(1)),
+                Instant.now(), GameTime.startOfDay(range.first()), GameTime.startOfDay(range.last().plusDays(1)),
                 outcomes.stream().map(GameOutcome::name).toList(), pageable);
         return new PageResponse<>(toPastGames(rows.getContent()), rows.getNumber(), rows.getSize(),
                 rows.getTotalElements(), rows.getTotalPages());

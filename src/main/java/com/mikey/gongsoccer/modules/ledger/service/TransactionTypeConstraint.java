@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,8 +18,11 @@ import java.util.stream.Collectors;
 // added later would be refused by existing databases. Safe to run on every start: it only acts when one is missing.
 @Slf4j
 @Component
+@Order(TransactionTypeConstraint.ORDER)
 @RequiredArgsConstructor
 public class TransactionTypeConstraint implements ApplicationRunner {
+    // Runs first: TopUpLedgerBackfill adds rows of a type an old constraint refuses
+    static final int ORDER = 1;
     private static final String CONSTRAINT = "transactions_type_check";
 
     private final JdbcTemplate jdbcTemplate;
