@@ -1,8 +1,6 @@
 package com.mikey.gongsoccer.modules.ledger.service;
 
-import com.mikey.gongsoccer.common.MoneyAmounts;
 import com.mikey.gongsoccer.common.exception.ConflictException;
-import com.mikey.gongsoccer.modules.game.service.GameTime;
 import com.mikey.gongsoccer.modules.ledger.dto.PaybackDeletedResponse;
 import com.mikey.gongsoccer.modules.ledger.dto.PaybackRequest;
 import com.mikey.gongsoccer.modules.ledger.dto.PaybackResponse;
@@ -19,9 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 
@@ -31,7 +27,6 @@ import java.util.List;
 public class PaybackService {
     public static final String BALANCE_TOO_LOW = "BALANCE_TOO_LOW";
     public static final String FUND_TOO_LOW = "FUND_TOO_LOW";
-    private static final int MAX_NOTE_LENGTH = 100;
 
     private final TransactionRepository transactionRepository;
     private final UserRepository userRepository;
@@ -44,10 +39,8 @@ public class PaybackService {
         if (!teamService.isMember(playerId, teamId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found");
         }
-        MoneyAmounts.validate(request.amount());
-        BigDecimal amount = request.amount().setScale(2, RoundingMode.UNNECESSARY);
-        LocalDate paidOn = paidOn(request.paidOn());
-        String note = note(request.note());
+        HandEntry entry = HandEntry.of(request.amount(), request.paidOn(), request.note());
+        BigDecimal amount = entry.amount();
 
         lockUsers(playerId, captainId);
         if (userRepository.subtractIfCovered(playerId, amount) == 0) {
@@ -64,11 +57,11 @@ public class PaybackService {
         payback.setType(TransactionType.PLAYER_PAYBACK);
         payback.setAmount(amount);
         payback.setOccurredAt(Instant.now());
-        payback.setPaidOn(paidOn);
-        payback.setNote(note);
+        payback.setPaidOn(entry.date());
+        payback.setNote(entry.note());
         transactionRepository.save(payback);
 
-        return new PaybackResponse(payback.getId(), playerId, amount, paidOn, note,
+        return new PaybackResponse(payback.getId(), playerId, amount, entry.date(), entry.note(),
                 userRepository.findBalance(playerId), teamRepository.findFundBalance(teamId));
     }
 
@@ -96,29 +89,6 @@ public class PaybackService {
     // taking that lock later could deadlock with a confirm. The team row always comes last.
     private void lockUsers(Long playerId, Long captainId) {
         userRepository.lockBalances(new HashSet<>(List.of(playerId, captainId)));
-    }
-
-    private static LocalDate paidOn(LocalDate requested) {
-        LocalDate today = LocalDate.now(GameTime.TEAM_ZONE);
-        if (requested == null) {
-            return today;
-        }
-        if (requested.isAfter(today)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The date can't be in the future");
-        }
-        return requested;
-    }
-
-    private static String note(String requested) {
-        if (requested == null || requested.isBlank()) {
-            return null;
-        }
-        String note = requested.strip();
-        if (note.length() > MAX_NOTE_LENGTH) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Note can have at most " + MAX_NOTE_LENGTH + " characters");
-        }
-        return note;
     }
 
     private static ResponseStatusException paybackNotFound() {

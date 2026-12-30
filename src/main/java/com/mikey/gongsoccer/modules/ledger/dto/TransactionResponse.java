@@ -19,6 +19,7 @@ public record TransactionResponse(
         RefundReason refundReason,
         String note,
         Long paybackId,
+        Long expenseId,
         List<Person> people) {
 
     public record Person(Long userId, String name, BigDecimal amount, boolean noShow) {

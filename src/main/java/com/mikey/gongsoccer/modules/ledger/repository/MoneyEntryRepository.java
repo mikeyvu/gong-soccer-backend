@@ -34,6 +34,7 @@ public class MoneyEntryRepository {
                        coalesce(t.paid_on, cast(t.occurred_at at time zone :zone as date)) as entry_date,
                        t.user_id, t.game_id, t.note,
                        case when t.type = 'PLAYER_PAYBACK' then t.id end as payback_id,
+                       case when t.type in ('PITCH_FEE', 'EQUIPMENT') then t.id end as expense_id,
                        case when t.type <> 'GAME_REFUND' then null
                             when g.confirmed_at is null or t.occurred_at < g.confirmed_at then 'WITHDREW'
                             when exists (select 1 from game_registrations r
@@ -43,12 +44,12 @@ public class MoneyEntryRepository {
                 from transactions t
                 left join games g on g.id = t.game_id
                 where t.team_id = :teamId and t.deleted_at is null
-                  and t.type in ('TOP_UP', 'PLAYER_PAYBACK', 'GAME_REFUND')
+                  and t.type in ('TOP_UP', 'PLAYER_PAYBACK', 'PITCH_FEE', 'EQUIPMENT', 'GAME_REFUND')
                   and not (t.type = 'GAME_REFUND' and g.cancelled_at is not null and t.occurred_at >= g.cancelled_at)
                 union all
                 select 'cancelled-' || g.id, 'REFUND', sum(t.amount), g.cancelled_at,
                        cast(g.cancelled_at at time zone :zone as date),
-                       null, g.id, null, null, 'GAME_CANCELLED'
+                       null, g.id, null, null, null, 'GAME_CANCELLED'
                 from games g
                 join transactions t on t.game_id = g.id and t.type = 'GAME_REFUND' and t.deleted_at is null
                                    and t.occurred_at >= g.cancelled_at
@@ -57,7 +58,7 @@ public class MoneyEntryRepository {
                 union all
                 select 'fees-' || g.id, 'GAME_FEES', sum(r.fee_charged), g.confirmed_at,
                        cast(g.confirmed_at at time zone :zone as date),
-                       null, g.id, null, null, null
+                       null, g.id, null, null, null, null
                 from games g
                 join game_registrations r on r.game_id = g.id and r.status = 'REGISTERED'
                 where g.team_id = :teamId and g.confirmed_at is not null
@@ -147,6 +148,6 @@ public class MoneyEntryRepository {
                 rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("player_name"),
                 rs.getObject("game_id", Long.class), rs.getString("location"),
                 reason == null ? null : RefundReason.valueOf(reason), rs.getString("note"),
-                rs.getObject("payback_id", Long.class));
+                rs.getObject("payback_id", Long.class), rs.getObject("expense_id", Long.class));
     }
 }

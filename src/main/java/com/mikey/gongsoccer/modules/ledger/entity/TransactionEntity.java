@@ -13,9 +13,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
-// One row per money movement on a player's balance. The Transactions screen reads these rows.
-// The team fund is cash the club holds, so game fees and refunds don't change it. Top-ups and paybacks are cash
-// coming in and leaving, so they do.
+// One row per money movement on a player's balance or the team fund. The Transactions screen reads these rows.
+// The team fund is cash the club holds, so game fees and refunds don't change it. Top-ups, paybacks and expenses are
+// cash coming in and leaving, so they do.
 @Data
 @Entity
 @Table(name = "transactions", indexes = {
@@ -32,6 +32,7 @@ public class TransactionEntity {
     @JoinColumn(name = "team_id", nullable = false)
     private TeamEntity teamEntity;
 
+    // Null for an expense
     @EqualsAndHashCode.Exclude
     @ToString.Exclude
     @ManyToOne(fetch = FetchType.LAZY)

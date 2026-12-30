@@ -4,6 +4,8 @@ package com.mikey.gongsoccer.modules.ledger.dto;
 public enum MoneyKind {
     TOP_UP,
     PLAYER_PAYBACK,
+    PITCH_FEE,
+    EQUIPMENT,
     GAME_FEES,
     REFUND
 }

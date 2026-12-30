@@ -5,6 +5,8 @@ import com.mikey.gongsoccer.modules.game.GameApiTest;
 import com.mikey.gongsoccer.modules.game.dto.request.ConfirmGameRequest;
 import com.mikey.gongsoccer.modules.game.entity.GameEntity;
 import com.mikey.gongsoccer.modules.game.service.GameService;
+import com.mikey.gongsoccer.modules.ledger.dto.ExpenseRequest;
+import com.mikey.gongsoccer.modules.ledger.dto.ExpenseType;
 import com.mikey.gongsoccer.modules.ledger.dto.PaybackRequest;
 import com.mikey.gongsoccer.modules.team.repository.TeamRepository;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
@@ -28,6 +30,8 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 class PaybackConcurrencyTest extends GameApiTest {
     @Autowired
     private PaybackService paybackService;
+    @Autowired
+    private ExpenseService expenseService;
     @Autowired
     private GameService gameService;
     @Autowired
@@ -71,6 +75,29 @@ class PaybackConcurrencyTest extends GameApiTest {
         assertThat(race(() -> paybackService.record(captain.getId(), sam.getId(), request("20.00")),
                 () -> gameService.confirm(captain.getId(), game.getId(), played))).containsExactly("OK", "OK");
         assertMoney("15.00", "80.00");
+    }
+
+    @RepeatedTest(5)
+    void twoExpensesCannotSpendTheSameFund() throws Exception {
+        commit();
+        Runnable spend = () -> expenseService.record(captain.getId(), expense("80.00"));
+        assertThat(race(spend, spend)).containsExactlyInAnyOrder("OK", PaybackService.FUND_TOO_LOW);
+        assertMoney("45.00", "20.00");
+    }
+
+    // The captain pays themselves back, so both need the captain's row and the team's: no deadlock
+    @RepeatedTest(5)
+    void anExpenseAndAPaybackDoNotDeadlock() throws Exception {
+        entityManager.merge(captain).setBalance(new BigDecimal("10.00"));
+        commit();
+        assertThat(race(() -> expenseService.record(captain.getId(), expense("30.00")),
+                () -> paybackService.record(captain.getId(), captain.getId(), request("10.00"))))
+                .containsExactly("OK", "OK");
+        assertMoney("45.00", "60.00");
+    }
+
+    private static ExpenseRequest expense(String amount) {
+        return new ExpenseRequest(ExpenseType.PITCH_FEE, new BigDecimal(amount), null, null);
     }
 
     private void payBackAll() {

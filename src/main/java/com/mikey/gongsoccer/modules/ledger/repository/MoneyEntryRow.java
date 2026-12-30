@@ -18,5 +18,6 @@ public record MoneyEntryRow(
         String location,
         RefundReason refundReason,
         String note,
-        Long paybackId) {
+        Long paybackId,
+        Long expenseId) {
 }
