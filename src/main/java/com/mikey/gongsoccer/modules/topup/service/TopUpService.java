@@ -2,6 +2,7 @@ package com.mikey.gongsoccer.modules.topup.service;
 
 import com.mikey.gongsoccer.common.MoneyAmounts;
 import com.mikey.gongsoccer.common.dto.PageResponse;
+import com.mikey.gongsoccer.modules.ledger.service.LedgerService;
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
 import com.mikey.gongsoccer.modules.team.repository.TeamRepository;
 import com.mikey.gongsoccer.modules.team.service.TeamService;
@@ -35,6 +36,7 @@ public class TopUpService {
     private final UserProfileRepository userProfileRepository;
     private final TeamRepository teamRepository;
     private final TeamService teamService;
+    private final LedgerService ledgerService;
 
     public TopUpResponse create(Long userId, BigDecimal amount) {
         MoneyAmounts.validate(amount);
@@ -82,6 +84,7 @@ public class TopUpService {
         teamRepository.addToFundBalance(team.getId(), request.getAmount());
 
         markReviewed(request, TopUpStatus.APPROVED, captainId);
+        ledgerService.recordTopUp(team, request);
         return toCaptainResponse(request);
     }
 

@@ -2,6 +2,7 @@ package com.mikey.gongsoccer.modules.ledger.entity;
 
 import com.mikey.gongsoccer.modules.game.entity.GameEntity;
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
+import com.mikey.gongsoccer.modules.topup.entity.TopUpRequestEntity;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -12,8 +13,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
-// One row per money movement on a player's balance. Written now so the phase 6 history has the data.
-// The team fund is cash the club holds, so game fees and refunds don't change it. A payback is cash leaving, so it does.
+// One row per money movement on a player's balance. The Transactions screen reads these rows.
+// The team fund is cash the club holds, so game fees and refunds don't change it. Top-ups and paybacks are cash
+// coming in and leaving, so they do.
 @Data
 @Entity
 @Table(name = "transactions", indexes = {
@@ -41,6 +43,13 @@ public class TransactionEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "game_id")
     private GameEntity gameEntity;
+
+    // Only for TOP_UP. Unique, so a request can't be recorded twice.
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "top_up_request_id", unique = true)
+    private TopUpRequestEntity topUpRequest;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)

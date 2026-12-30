@@ -4,6 +4,8 @@ import com.mikey.gongsoccer.modules.game.entity.GameEntity;
 import com.mikey.gongsoccer.modules.ledger.entity.TransactionEntity;
 import com.mikey.gongsoccer.modules.ledger.entity.TransactionType;
 import com.mikey.gongsoccer.modules.ledger.repository.TransactionRepository;
+import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
+import com.mikey.gongsoccer.modules.topup.entity.TopUpRequestEntity;
 import com.mikey.gongsoccer.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,19 @@ public class LedgerService {
         transaction.setType(type);
         transaction.setAmount(amount);
         transaction.setOccurredAt(at);
+        transactionRepository.save(transaction);
+    }
+
+    // Called inside the approval's transaction. The request is already marked as reviewed.
+    public void recordTopUp(TeamEntity team, TopUpRequestEntity request) {
+        TransactionEntity transaction = new TransactionEntity();
+        transaction.setTeamEntity(team);
+        transaction.setUserEntity(request.getUserEntity());
+        transaction.setTopUpRequest(request);
+        transaction.setRecordedBy(request.getReviewedBy());
+        transaction.setType(TransactionType.TOP_UP);
+        transaction.setAmount(request.getAmount());
+        transaction.setOccurredAt(request.getReviewedAt());
         transactionRepository.save(transaction);
     }
 }
