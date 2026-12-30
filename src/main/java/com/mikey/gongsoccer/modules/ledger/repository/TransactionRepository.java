@@ -9,11 +9,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface TransactionRepository extends JpaRepository<TransactionEntity, Long> {
     Optional<TransactionEntity> findByIdAndTeamEntity_IdAndTypeAndDeletedAtIsNull(Long id, Long teamId,
                                                                                   TransactionType type);
+
+    Optional<TransactionEntity> findByIdAndTeamEntity_IdAndTypeInAndDeletedAtIsNull(Long id, Long teamId,
+                                                                                    Collection<TransactionType> types);
 
     // Returns 0 when it was already deleted, so two deletes can't both put the money back
     @Modifying

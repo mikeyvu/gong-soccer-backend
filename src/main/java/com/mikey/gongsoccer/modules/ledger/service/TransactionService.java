@@ -44,7 +44,7 @@ public class TransactionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Size must be between 1 and " + MAX_PAGE_SIZE);
         }
         DateRange range = DateRange.of(from, to);
-        Set<MoneyKind> kinds = filter == null ? EnumSet.allOf(MoneyKind.class) : EnumSet.of(filter.getKind());
+        Set<MoneyKind> kinds = filter == null ? EnumSet.allOf(MoneyKind.class) : filter.getKinds();
         Long teamId = teamService.getCaptainTeamId(captainId);
 
         long total = moneyEntryRepository.count(teamId, kinds, range.first(), range.last());
@@ -65,7 +65,7 @@ public class TransactionService {
                     : null;
             return new TransactionResponse(row.id(), row.kind(), row.amount(), row.date(),
                     GameTime.inTeamZone(row.occurredAt()), row.playerName(), row.location(), row.refundReason(),
-                    row.note(), row.paybackId(), people == null ? List.of() : people);
+                    row.note(), row.paybackId(), row.expenseId(), people == null ? List.of() : people);
         }).toList();
     }
 
