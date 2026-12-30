@@ -11,4 +11,7 @@ public class UserDto {
     private Long id;
     private String email;
     private List<String> roles;
+    // Both null when the user has no profile
+    private String fullName;
+    private String avatarUrl;
 }

@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.user.repository;
 
+import com.mikey.gongsoccer.modules.user.dto.response.UserProfileResponse;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +14,16 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
     Optional<UserEntity> findUserEntitiesByEmail(String email);
+
+    // Projection: loading the profile entity would also load the user's eager memberships
+    @Query("""
+            select new com.mikey.gongsoccer.modules.user.dto.response.UserProfileResponse(
+                u.id, u.email, p.fullName, p.avatar)
+            from UserEntity u
+            left join UserProfileEntity p on p.userId = u.id
+            where u.id = :userId
+            """)
+    Optional<UserProfileResponse> findProfile(@Param("userId") Long userId);
 
     // Row lock on the user (native, so the eager memberships aren't joined into the FOR UPDATE).
     // Serializes one user's team create/join requests so a double submit can't make two memberships.

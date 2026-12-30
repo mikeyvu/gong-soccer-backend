@@ -10,8 +10,10 @@ import com.mikey.gongsoccer.modules.auth.dto.response.TeamDto;
 import com.mikey.gongsoccer.modules.auth.dto.response.UserDto;
 import com.mikey.gongsoccer.modules.auth.service.AuthService;
 import com.mikey.gongsoccer.modules.auth.service.JwtService;
+import com.mikey.gongsoccer.modules.user.dto.response.UserProfileResponse;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
 import com.mikey.gongsoccer.modules.user.repository.UserProfileRepository;
+import com.mikey.gongsoccer.modules.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +28,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final AuthService authService;
     private final UserProfileRepository userProfileRepository;
+    private final UserService userService;
 
     @PostMapping("/signup")
     public ResponseEntity<SignupResponse> signup(@RequestBody SignupUserDto request) {
@@ -51,7 +54,8 @@ public class AuthController {
                 .map(membership -> membership.getRoleEntity().getName())
                 .distinct()
                 .toList();
-        return new UserDto(user.getId(), user.getEmail(), roles);
+        UserProfileResponse profile = userService.getProfile(user.getId());
+        return new UserDto(user.getId(), user.getEmail(), roles, profile.fullName(), profile.avatarUrl());
     }
 
     private List<MembershipDto> toMembershipDtos(UserEntity user) {

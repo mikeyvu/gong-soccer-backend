@@ -20,6 +20,7 @@ public record GameDetailResponse(
         Integer myWaitlistPosition,
         String myFeeStatus,
         OffsetDateTime confirmedAt,
+        Long playedCount,
         List<Player> players,
         List<WaitlistEntry> waitlist,
         @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal feesCollected) {
