@@ -1,5 +1,6 @@
 package com.mikey.gongsoccer.modules.team.repository;
 
+import com.mikey.gongsoccer.modules.team.dto.response.TeamMemberResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
 import com.mikey.gongsoccer.modules.team.entity.TeamMembershipEntity;
 import com.mikey.gongsoccer.modules.user.entity.UserEntity;
@@ -34,7 +35,11 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEn
     // role comes back as stored, with its ROLE_ prefix
     @Query("""
             select new com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse(
-                u.id, u.email, p.fullName, p.avatar, u.balance, tm.roleEntity.name)
+                u.id, u.email, p.fullName, p.avatar, u.balance,
+                (select sum(r.feeCharged) from GameRegistrationEntity r join r.game g
+                 where r.user.id = u.id and g.teamEntity.id = :teamId and g.confirmedAt is null
+                   and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED),
+                tm.roleEntity.name)
             from TeamMembershipEntity tm
             join tm.userEntity u
             left join UserProfileEntity p on p.userId = u.id
@@ -42,4 +47,20 @@ public interface TeamMembershipRepository extends JpaRepository<TeamMembershipEn
             """)
     List<TeamPlayerResponse> findTeamPlayers(@Param("teamId") Long teamId,
                                              @Param("roleNames") Collection<String> roleNames);
+
+    @Query("""
+            select new com.mikey.gongsoccer.modules.team.dto.response.TeamMemberResponse(
+                u.id, u.email, p.fullName, p.phone, p.dateOfBirth, p.avatar, u.balance,
+                (select sum(r.feeCharged) from GameRegistrationEntity r join r.game g
+                 where r.user.id = u.id and g.teamEntity.id = :teamId and g.confirmedAt is null
+                   and g.status = com.mikey.gongsoccer.modules.game.entity.GameStatus.SCHEDULED),
+                tm.roleEntity.name)
+            from TeamMembershipEntity tm
+            join tm.userEntity u
+            left join UserProfileEntity p on p.userId = u.id
+            where tm.teamEntity.id = :teamId and u.id = :userId and tm.roleEntity.name in :roleNames
+            order by tm.id
+            """)
+    List<TeamMemberResponse> findTeamMember(@Param("teamId") Long teamId, @Param("userId") Long userId,
+                                            @Param("roleNames") Collection<String> roleNames);
 }

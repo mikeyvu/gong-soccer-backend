@@ -2,6 +2,7 @@ package com.mikey.gongsoccer.modules.team.service;
 
 import com.mikey.gongsoccer.modules.team.dto.response.CaptainTeamResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamFundBalanceResponse;
+import com.mikey.gongsoccer.modules.team.dto.response.TeamMemberResponse;
 import com.mikey.gongsoccer.modules.team.dto.response.TeamPlayerResponse;
 import com.mikey.gongsoccer.modules.team.entity.TeamEntity;
 import com.mikey.gongsoccer.modules.team.repository.TeamMembershipRepository;
@@ -57,6 +58,22 @@ public class TeamService {
         return new TeamFundBalanceResponse(team.getId(), fundBalance);
     }
 
+    // One member of the captain's own team, with contact details. Anyone else is reported as not found.
+    public TeamMemberResponse getTeamMember(Long captainId, Long userId) {
+        TeamMemberResponse member = teamMembershipRepository
+                .findTeamMember(getCaptainTeamId(captainId), userId, List.of(PLAYER_ROLE, CAPTAIN_ROLE)).stream()
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Player not found"));
+        if (member.getBalance() == null) {
+            member.setBalance(BigDecimal.ZERO);
+        }
+        if (member.getHeldAmount() == null) {
+            member.setHeldAmount(BigDecimal.ZERO);
+        }
+        member.setRole(member.getRole().substring(ROLE_PREFIX.length()));
+        return member;
+    }
+
     // Players and the captain; other roles (e.g. spectators) are left out
     public List<TeamPlayerResponse> getTeamPlayers(Long userId) {
         TeamEntity team = getCaptainTeam(userId);
@@ -65,6 +82,9 @@ public class TeamService {
         players.forEach(player -> {
             if (player.getBalance() == null) {
                 player.setBalance(BigDecimal.ZERO);
+            }
+            if (player.getHeldAmount() == null) {
+                player.setHeldAmount(BigDecimal.ZERO);
             }
             player.setRole(player.getRole().substring(ROLE_PREFIX.length()));
         });

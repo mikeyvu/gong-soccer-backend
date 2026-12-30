@@ -23,4 +23,16 @@ public interface TeamRepository extends JpaRepository<TeamEntity, Long> {
     @Modifying
     @Query("update TeamEntity t set t.fundBalance = coalesce(t.fundBalance, 0) + :amount where t.id = :teamId")
     int addToFundBalance(@Param("teamId") Long teamId, @Param("amount") BigDecimal amount);
+
+    // Takes the amount only if the fund covers it; returns 0 (nothing changed) otherwise
+    @Modifying
+    @Query("""
+            update TeamEntity t set t.fundBalance = coalesce(t.fundBalance, 0) - :amount
+            where t.id = :teamId and coalesce(t.fundBalance, 0) >= :amount
+            """)
+    int subtractFromFundIfCovered(@Param("teamId") Long teamId, @Param("amount") BigDecimal amount);
+
+    // Reads the stored value, including changes made by the bulk updates above
+    @Query("select coalesce(t.fundBalance, 0) from TeamEntity t where t.id = :teamId")
+    BigDecimal findFundBalance(@Param("teamId") Long teamId);
 }
