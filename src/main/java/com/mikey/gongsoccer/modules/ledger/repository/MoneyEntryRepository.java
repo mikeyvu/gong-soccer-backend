@@ -1,6 +1,8 @@
 package com.mikey.gongsoccer.modules.ledger.repository;
 
 import com.mikey.gongsoccer.modules.game.service.GameTime;
+import com.mikey.gongsoccer.modules.ledger.dto.FinanceSummaryResponse;
+import com.mikey.gongsoccer.modules.ledger.dto.MoneyFilter;
 import com.mikey.gongsoccer.modules.ledger.dto.MoneyKind;
 import com.mikey.gongsoccer.modules.ledger.dto.RefundReason;
 import com.mikey.gongsoccer.modules.ledger.dto.TransactionResponse.Person;
@@ -9,9 +11,11 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -94,6 +98,52 @@ public class MoneyEntryRepository {
                 (rs, i) -> toRow(rs));
     }
 
+    // One statement, so the totals always belong to the same moment. The members and the fees on hold are the ones
+    // the member list shows (TeamMembershipRepository.findTeamPlayers).
+    public FinanceSummaryResponse summary(Long teamId, YearMonth month) {
+        return jdbcTemplate.queryForObject(ENTRIES + """
+                        , members as (
+                            select distinct tm.user_id
+                            from team_memberships tm
+                            join roles r on r.id = tm.role_id
+                            where tm.team_id = :teamId and r.name in ('ROLE_PLAYER', 'ROLE_CAPTAIN')
+                        )
+                        select coalesce(team.fund_balance, 0) as fund,
+                               (select coalesce(sum(u.balance), 0) from users u
+                                where u.id in (select user_id from members))
+                               + (select coalesce(sum(r.fee_charged), 0)
+                                  from game_registrations r
+                                  join games g on g.id = r.game_id
+                                  where g.team_id = :teamId and g.confirmed_at is null and g.status = 'SCHEDULED'
+                                    and r.user_id in (select user_id from members)) as credit,
+                               money.*
+                        from teams team
+                        cross join (
+                            select coalesce(sum(e.amount) filter (where e.kind in (:in)), 0) as total_in,
+                                   coalesce(sum(e.amount) filter (where e.kind in (:in)
+                                       and e.entry_date between :from and :to), 0) as month_in,
+                                   coalesce(sum(e.amount) filter (where e.kind in (:out)), 0) as total_out,
+                                   coalesce(sum(e.amount) filter (where e.kind in (:out)
+                                       and e.entry_date between :from and :to), 0) as month_out
+                            from entries e
+                        ) money
+                        where team.id = :teamId
+                        """,
+                new MapSqlParameterSource("teamId", teamId)
+                        .addValue("zone", GameTime.TEAM_ZONE.getId())
+                        .addValue("in", names(MoneyFilter.MONEY_IN.getKinds()))
+                        .addValue("out", names(MoneyFilter.MONEY_OUT.getKinds()))
+                        .addValue("from", month.atDay(1))
+                        .addValue("to", month.atEndOfMonth()),
+                (rs, i) -> {
+                    BigDecimal fund = rs.getBigDecimal("fund");
+                    BigDecimal credit = rs.getBigDecimal("credit");
+                    return new FinanceSummaryResponse(teamId, fund, credit, fund.subtract(credit),
+                            rs.getBigDecimal("total_in"), rs.getBigDecimal("month_in"),
+                            rs.getBigDecimal("total_out"), rs.getBigDecimal("month_out"));
+                });
+    }
+
     // Who paid for each of these confirmed games, by game id
     public Map<Long, List<Person>> findPayers(Collection<Long> gameIds) {
         return people("""
@@ -136,9 +186,13 @@ public class MoneyEntryRepository {
     private static MapSqlParameterSource params(Long teamId, Collection<MoneyKind> kinds, LocalDate from, LocalDate to) {
         return new MapSqlParameterSource("teamId", teamId)
                 .addValue("zone", GameTime.TEAM_ZONE.getId())
-                .addValue("kinds", kinds.stream().map(MoneyKind::name).toList())
+                .addValue("kinds", names(kinds))
                 .addValue("from", from)
                 .addValue("to", to);
+    }
+
+    private static List<String> names(Collection<MoneyKind> kinds) {
+        return kinds.stream().map(MoneyKind::name).toList();
     }
 
     private static MoneyEntryRow toRow(ResultSet rs) throws SQLException {
